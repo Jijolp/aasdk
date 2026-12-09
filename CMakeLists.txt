@@ -13,23 +13,9 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${base_directory}/lib)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${base_directory}/bin)
 set(EXECUTABLE_OUTPUT_PATH ${base_directory}/bin)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${PROJECT_SOURCE_DIR}/cmake_modules/")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS_INIT} -fPIC -Wall -pedantic")
-set(CMAKE_CXX_FLAGS_DEBUG "-g -O0")
-set(CMAKE_CXX_FLAGS_RELEASE "-g -O3")
-
-set(Boost_USE_STATIC_LIBS OFF)
-set(Boost_USE_MULTITHREADED ON)
-set(Boost_USE_STATIC_RUNTIME OFF)
-
-add_definitions(-DBOOST_ALL_DYN_LINK)
-
-if(WIN32)
-    set(WINSOCK2_LIBRARIES "ws2_32")
-endif(WIN32)
+# Include common dependency finder (shared with OpenAuto)
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${PROJECT_SOURCE_DIR}/cmake_modules/" "${PROJECT_SOURCE_DIR}/../cmake/")
+include(FindCommonDeps)
 
 if(AASDK_TEST)
     include(ExternalGtest)
@@ -37,22 +23,17 @@ endif(AASDK_TEST)
 
 add_subdirectory(aasdk_proto)
 
-find_package(Boost REQUIRED COMPONENTS system log OPTIONAL_COMPONENTS unit_test_framework)
-find_package(libusb-1.0 REQUIRED)
-find_package(Protobuf REQUIRED)
-find_package(OpenSSL REQUIRED)
+# Common dependencies already found by FindCommonDeps
+# find_package(Boost ...) etc. are called there
 
 set(AASDK_PROTO_INCLUDE_DIRS ${CMAKE_CURRENT_BINARY_DIR})
 
+common_include_directories()
 include_directories(${AASDK_PROTO_INCLUDE_DIRS}
-                        ${Boost_INCLUDE_DIRS}
-                        ${LIBUSB_1_INCLUDE_DIRS}
-                        ${PROTOBUF_INCLUDE_DIR}
-                        ${OPENSSL_INCLUDE_DIR}
-                        ${GTEST_INCLUDE_DIRS}
-                        ${GMOCK_INCLUDE_DIRS}
-                        ${include_directory}
-                        ${include_ut_directory})
+                    ${GTEST_INCLUDE_DIRS}
+                    ${GMOCK_INCLUDE_DIRS}
+                    ${include_directory}
+                    ${include_ut_directory})
 
 file(GLOB_RECURSE source_files ${sources_directory}/*.cpp)
 file(GLOB_RECURSE include_files ${include_directory}/*.hpp)
@@ -66,13 +47,8 @@ add_library(aasdk SHARED
                 ${include_files})
 
 add_dependencies(aasdk aasdk_proto)
-target_link_libraries(aasdk
-                        aasdk_proto
-                        ${Boost_LIBRARIES}
-                        ${LIBUSB_1_LIBRARIES}
-                        ${PROTOBUF_LIBRARIES}
-                        ${OPENSSL_LIBRARIES}
-                        ${WINSOCK2_LIBRARIES})
+common_link_libraries(aasdk)
+target_link_libraries(aasdk aasdk_proto)
 
 if(AASDK_TEST)
     add_executable(aasdk_ut
