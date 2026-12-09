@@ -22,117 +22,126 @@ namespace f1x
 {
 namespace aasdk
 {
-namespace usb
-{
+    namespace usb
+    {
 
-ConnectedAccessoriesEnumerator::ConnectedAccessoriesEnumerator(IUSBWrapper& usbWrapper, boost::asio::io_context& ioService, IAccessoryModeQueryChainFactory& queryChainFactory)
-    : usbWrapper_(usbWrapper)
-    , strand_(ioService)
-    , queryChainFactory_(queryChainFactory)
-{
-
-}
-
-void ConnectedAccessoriesEnumerator::enumerate(Promise::Pointer promise)
-{
-    boost::asio::dispatch(strand_, [this, self = this->shared_from_this(), promise = std::move(promise)]() mutable {
-        if(promise_ != nullptr)
+        ConnectedAccessoriesEnumerator::ConnectedAccessoriesEnumerator(
+            IUSBWrapper& usbWrapper,
+            boost::asio::io_context& ioService,
+            IAccessoryModeQueryChainFactory& queryChainFactory)
+            : usbWrapper_(usbWrapper)
+            , strand_(ioService)
+            , queryChainFactory_(queryChainFactory)
         {
-            promise->reject(error::Error(error::ErrorCode::OPERATION_IN_PROGRESS));
         }
-        else
+
+        void ConnectedAccessoriesEnumerator::enumerate(Promise::Pointer promise)
         {
-            promise_ = std::move(promise);
+            boost::asio::dispatch(strand_,
+                                  [this, self = this->shared_from_this(), promise = std::move(promise)]() mutable
+                                  {
+                                      if (promise_ != nullptr)
+                                      {
+                                          promise->reject(error::Error(error::ErrorCode::OPERATION_IN_PROGRESS));
+                                      }
+                                      else
+                                      {
+                                          promise_ = std::move(promise);
 
-            auto result = usbWrapper_.getDeviceList(deviceListHandle_);
+                                          auto result = usbWrapper_.getDeviceList(deviceListHandle_);
 
-            if(result < 0)
+                                          if (result < 0)
+                                          {
+                                              promise_->reject(error::Error(error::ErrorCode::USB_LIST_DEVICES));
+                                          }
+                                          else if (deviceListHandle_->empty())
+                                          {
+                                              promise_->resolve(false);
+                                          }
+                                          else
+                                          {
+                                              actualDeviceIter_ = deviceListHandle_->begin();
+                                              this->queryNextDevice();
+                                          }
+                                      }
+                                  });
+        }
+
+        void ConnectedAccessoriesEnumerator::cancel()
+        {
+            boost::asio::dispatch(strand_,
+                                  [this, self = this->shared_from_this()]() mutable
+                                  {
+                                      if (queryChain_ != nullptr)
+                                      {
+                                          queryChain_->cancel();
+                                      }
+                                  });
+        }
+
+        void ConnectedAccessoriesEnumerator::queryNextDevice()
+        {
+            auto deviceHandle = this->getNextDeviceHandle();
+
+            if (deviceHandle != nullptr)
             {
-                promise_->reject(error::Error(error::ErrorCode::USB_LIST_DEVICES));
+                queryChain_ = queryChainFactory_.create();
+                auto queryChainPromise = IAccessoryModeQueryChain::Promise::defer(strand_);
+
+                queryChainPromise->then(
+                    [this, self = this->shared_from_this()](DeviceHandle) mutable
+                    {
+                        promise_->resolve(true);
+                        this->reset();
+                    },
+                    [this, self = this->shared_from_this()](const error::Error& e) mutable
+                    {
+                        if (e != error::ErrorCode::OPERATION_ABORTED)
+                        {
+                            this->queryNextDevice();
+                        }
+                        else
+                        {
+                            promise_->reject(e);
+                            this->reset();
+                        }
+                    });
+
+                queryChain_->start(std::move(deviceHandle), std::move(queryChainPromise));
             }
-            else if(deviceListHandle_->empty())
+            else if (actualDeviceIter_ == deviceListHandle_->end())
             {
                 promise_->resolve(false);
-            }
-            else
-            {
-                actualDeviceIter_ = deviceListHandle_->begin();
-                this->queryNextDevice();
-            }
-        }
-    });
-}
-
-void ConnectedAccessoriesEnumerator::cancel()
-{
-    boost::asio::dispatch(strand_, [this, self = this->shared_from_this()]() mutable {
-        if(queryChain_ != nullptr)
-        {
-            queryChain_->cancel();
-        }
-    });
-}
-
-void ConnectedAccessoriesEnumerator::queryNextDevice()
-{
-    auto deviceHandle = this->getNextDeviceHandle();
-
-    if(deviceHandle != nullptr)
-    {
-        queryChain_ = queryChainFactory_.create();
-        auto queryChainPromise = IAccessoryModeQueryChain::Promise::defer(strand_);
-
-        queryChainPromise->then([this, self = this->shared_from_this()](DeviceHandle) mutable {
-                promise_->resolve(true);
                 this->reset();
-            },
-            [this, self = this->shared_from_this()](const error::Error& e) mutable {
-                if(e != error::ErrorCode::OPERATION_ABORTED)
-                {
-                    this->queryNextDevice();
-                }
-                else
-                {
-                    promise_->reject(e);
-                    this->reset();
-                }
-            });
-
-        queryChain_->start(std::move(deviceHandle), std::move(queryChainPromise));
-    }
-    else if(actualDeviceIter_ == deviceListHandle_->end())
-    {
-        promise_->resolve(false);
-        this->reset();
-    }
-}
-
-DeviceHandle ConnectedAccessoriesEnumerator::getNextDeviceHandle()
-{
-    DeviceHandle handle;
-
-    while(actualDeviceIter_ != deviceListHandle_->end())
-    {
-        auto openResult = usbWrapper_.open(*actualDeviceIter_, handle);
-        ++actualDeviceIter_;
-
-        if(openResult == 0)
-        {
-            break;
+            }
         }
-    }
 
-    return handle;
-}
+        DeviceHandle ConnectedAccessoriesEnumerator::getNextDeviceHandle()
+        {
+            DeviceHandle handle;
 
-void ConnectedAccessoriesEnumerator::reset()
-{
-    queryChain_.reset();
-    deviceListHandle_.reset();
-    actualDeviceIter_ = DeviceList::iterator();
-    promise_.reset();
-}
+            while (actualDeviceIter_ != deviceListHandle_->end())
+            {
+                auto openResult = usbWrapper_.open(*actualDeviceIter_, handle);
+                ++actualDeviceIter_;
 
-}
-}
-}
+                if (openResult == 0)
+                {
+                    break;
+                }
+            }
+
+            return handle;
+        }
+
+        void ConnectedAccessoriesEnumerator::reset()
+        {
+            queryChain_.reset();
+            deviceListHandle_.reset();
+            actualDeviceIter_ = DeviceList::iterator();
+            promise_.reset();
+        }
+
+    } // namespace usb
+} // namespace aasdk
+} // namespace f1x

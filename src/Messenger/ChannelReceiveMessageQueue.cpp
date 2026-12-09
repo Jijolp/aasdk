@@ -22,46 +22,46 @@ namespace f1x
 {
 namespace aasdk
 {
-namespace messenger
-{
-
-void ChannelReceiveMessageQueue::push(Message::Pointer message)
-{
-    const auto channelId = message->getChannelId();
-
-    if(queue_.count(channelId) == 0)
+    namespace messenger
     {
-        queue_.emplace(std::make_pair(channelId, MessageQueue()));
-    }
 
-    auto& channelQueue = queue_.at(channelId);
-    channelQueue.emplace(std::move(message));
-}
+        void ChannelReceiveMessageQueue::push(Message::Pointer message)
+        {
+            const auto channelId = message->getChannelId();
 
-Message::Pointer ChannelReceiveMessageQueue::pop(ChannelId channelId)
-{
-    auto& channelQueue = queue_.at(channelId);
-    auto message(std::move(channelQueue.front()));
-    channelQueue.pop();
+            if (queue_.count(channelId) == 0)
+            {
+                queue_.emplace(std::make_pair(channelId, MessageQueue()));
+            }
 
-    if(channelQueue.empty())
-    {
-        queue_.erase(channelId);
-    }
+            auto& channelQueue = queue_.at(channelId);
+            channelQueue.emplace(std::move(message));
+        }
 
-    return message;
-}
+        Message::Pointer ChannelReceiveMessageQueue::pop(ChannelId channelId)
+        {
+            auto& channelQueue = queue_.at(channelId);
+            auto message(std::move(channelQueue.front()));
+            channelQueue.pop();
 
-bool ChannelReceiveMessageQueue::empty(ChannelId channelId) const
-{
-    return queue_.count(channelId) == 0;
-}
+            if (channelQueue.empty())
+            {
+                queue_.erase(channelId);
+            }
 
-void ChannelReceiveMessageQueue::clear()
-{
-    queue_.clear();
-}
+            return message;
+        }
 
-}
-}
-}
+        bool ChannelReceiveMessageQueue::empty(ChannelId channelId) const
+        {
+            return queue_.count(channelId) == 0;
+        }
+
+        void ChannelReceiveMessageQueue::clear()
+        {
+            queue_.clear();
+        }
+
+    } // namespace messenger
+} // namespace aasdk
+} // namespace f1x

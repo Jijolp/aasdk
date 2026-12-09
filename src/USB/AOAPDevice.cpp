@@ -16,112 +16,120 @@
 *  along with aasdk. If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <stdexcept>
-#include <f1x/aasdk/USB/USBEndpoint.hpp>
-#include <f1x/aasdk/USB/AOAPDevice.hpp>
 #include <f1x/aasdk/Error/Error.hpp>
+#include <f1x/aasdk/USB/AOAPDevice.hpp>
+#include <f1x/aasdk/USB/USBEndpoint.hpp>
+#include <stdexcept>
 
 namespace f1x
 {
 namespace aasdk
 {
-namespace usb
-{
-
-AOAPDevice::AOAPDevice(IUSBWrapper& usbWrapper, boost::asio::io_context& ioService, DeviceHandle handle, const libusb_interface_descriptor* interfaceDescriptor)
-    : usbWrapper_(usbWrapper)
-    , handle_(std::move(handle))
-    , interfaceDescriptor_(interfaceDescriptor)
-{
-    if((interfaceDescriptor->endpoint[0].bEndpointAddress & LIBUSB_ENDPOINT_DIR_MASK) == LIBUSB_ENDPOINT_IN)
+    namespace usb
     {
-        inEndpoint_ = std::make_shared<USBEndpoint>(usbWrapper_, ioService, handle_, interfaceDescriptor_->endpoint[0].bEndpointAddress);
-        outEndpoint_ = std::make_shared<USBEndpoint>(usbWrapper_, ioService, handle_, interfaceDescriptor_->endpoint[1].bEndpointAddress);
-    }
-    else
-    {
-        inEndpoint_ = std::make_shared<USBEndpoint>(usbWrapper_, ioService, handle_, interfaceDescriptor_->endpoint[1].bEndpointAddress);
-        outEndpoint_ = std::make_shared<USBEndpoint>(usbWrapper_, ioService, handle_, interfaceDescriptor_->endpoint[0].bEndpointAddress);
-    }
-}
 
-AOAPDevice::~AOAPDevice()
-{
-    inEndpoint_->cancelTransfers();
-    outEndpoint_->cancelTransfers();
-    usbWrapper_.releaseInterface(handle_, interfaceDescriptor_->bInterfaceNumber);
-}
+        AOAPDevice::AOAPDevice(IUSBWrapper& usbWrapper,
+                               boost::asio::io_context& ioService,
+                               DeviceHandle handle,
+                               const libusb_interface_descriptor* interfaceDescriptor)
+            : usbWrapper_(usbWrapper)
+            , handle_(std::move(handle))
+            , interfaceDescriptor_(interfaceDescriptor)
+        {
+            if ((interfaceDescriptor->endpoint[0].bEndpointAddress & LIBUSB_ENDPOINT_DIR_MASK) == LIBUSB_ENDPOINT_IN)
+            {
+                inEndpoint_ = std::make_shared<USBEndpoint>(
+                    usbWrapper_, ioService, handle_, interfaceDescriptor_->endpoint[0].bEndpointAddress);
+                outEndpoint_ = std::make_shared<USBEndpoint>(
+                    usbWrapper_, ioService, handle_, interfaceDescriptor_->endpoint[1].bEndpointAddress);
+            }
+            else
+            {
+                inEndpoint_ = std::make_shared<USBEndpoint>(
+                    usbWrapper_, ioService, handle_, interfaceDescriptor_->endpoint[1].bEndpointAddress);
+                outEndpoint_ = std::make_shared<USBEndpoint>(
+                    usbWrapper_, ioService, handle_, interfaceDescriptor_->endpoint[0].bEndpointAddress);
+            }
+        }
 
-IUSBEndpoint& AOAPDevice::getInEndpoint()
-{
-    return *inEndpoint_;
-}
+        AOAPDevice::~AOAPDevice()
+        {
+            inEndpoint_->cancelTransfers();
+            outEndpoint_->cancelTransfers();
+            usbWrapper_.releaseInterface(handle_, interfaceDescriptor_->bInterfaceNumber);
+        }
 
-IUSBEndpoint& AOAPDevice::getOutEndpoint()
-{
-    return *outEndpoint_;
-}
+        IUSBEndpoint& AOAPDevice::getInEndpoint()
+        {
+            return *inEndpoint_;
+        }
 
-IAOAPDevice::Pointer AOAPDevice::create(IUSBWrapper& usbWrapper, boost::asio::io_context& ioService, DeviceHandle handle)
-{
-    auto configDescriptorHandle = AOAPDevice::getConfigDescriptor(usbWrapper, handle);
-    auto interface = AOAPDevice::getInterface(configDescriptorHandle);
-    auto interfaceDescriptor = AOAPDevice::getInterfaceDescriptor(interface);
+        IUSBEndpoint& AOAPDevice::getOutEndpoint()
+        {
+            return *outEndpoint_;
+        }
 
-    if(interfaceDescriptor->bNumEndpoints < 2)
-    {
-        throw error::Error(error::ErrorCode::USB_INVALID_DEVICE_ENDPOINTS);
-    }
+        IAOAPDevice::Pointer
+        AOAPDevice::create(IUSBWrapper& usbWrapper, boost::asio::io_context& ioService, DeviceHandle handle)
+        {
+            auto configDescriptorHandle = AOAPDevice::getConfigDescriptor(usbWrapper, handle);
+            auto interface = AOAPDevice::getInterface(configDescriptorHandle);
+            auto interfaceDescriptor = AOAPDevice::getInterfaceDescriptor(interface);
 
-    auto result = usbWrapper.claimInterface(handle, interfaceDescriptor->bInterfaceNumber);
+            if (interfaceDescriptor->bNumEndpoints < 2)
+            {
+                throw error::Error(error::ErrorCode::USB_INVALID_DEVICE_ENDPOINTS);
+            }
 
-    if(result != 0)
-    {
-        throw error::Error(error::ErrorCode::USB_CLAIM_INTERFACE, result);
-    }
+            auto result = usbWrapper.claimInterface(handle, interfaceDescriptor->bInterfaceNumber);
 
-    return std::make_unique<AOAPDevice>(usbWrapper, ioService, std::move(handle), interfaceDescriptor);
-}
+            if (result != 0)
+            {
+                throw error::Error(error::ErrorCode::USB_CLAIM_INTERFACE, result);
+            }
 
-ConfigDescriptorHandle AOAPDevice::getConfigDescriptor(IUSBWrapper& usbWrapper, DeviceHandle handle)
-{
-    ConfigDescriptorHandle configDescriptorHandle;
-    libusb_device* device = usbWrapper.getDevice(handle);
+            return std::make_unique<AOAPDevice>(usbWrapper, ioService, std::move(handle), interfaceDescriptor);
+        }
 
-    auto result = usbWrapper.getConfigDescriptor(device, 0, configDescriptorHandle);
-    if(result != 0)
-    {
-        throw error::Error(error::ErrorCode::USB_OBTAIN_CONFIG_DESCRIPTOR, result);
-    }
+        ConfigDescriptorHandle AOAPDevice::getConfigDescriptor(IUSBWrapper& usbWrapper, DeviceHandle handle)
+        {
+            ConfigDescriptorHandle configDescriptorHandle;
+            libusb_device* device = usbWrapper.getDevice(handle);
 
-    if(configDescriptorHandle == nullptr)
-    {
-        throw error::Error(error::ErrorCode::USB_INVALID_CONFIG_DESCRIPTOR, result);
-    }
+            auto result = usbWrapper.getConfigDescriptor(device, 0, configDescriptorHandle);
+            if (result != 0)
+            {
+                throw error::Error(error::ErrorCode::USB_OBTAIN_CONFIG_DESCRIPTOR, result);
+            }
 
-    return configDescriptorHandle;
-}
+            if (configDescriptorHandle == nullptr)
+            {
+                throw error::Error(error::ErrorCode::USB_INVALID_CONFIG_DESCRIPTOR, result);
+            }
 
-const libusb_interface* AOAPDevice::getInterface(const ConfigDescriptorHandle& configDescriptorHandle)
-{
-    if(configDescriptorHandle->bNumInterfaces == 0)
-    {
-        throw error::Error(error::ErrorCode::USB_EMPTY_INTERFACES);
-    }
+            return configDescriptorHandle;
+        }
 
-    return &(configDescriptorHandle->interface[0]);
-}
+        const libusb_interface* AOAPDevice::getInterface(const ConfigDescriptorHandle& configDescriptorHandle)
+        {
+            if (configDescriptorHandle->bNumInterfaces == 0)
+            {
+                throw error::Error(error::ErrorCode::USB_EMPTY_INTERFACES);
+            }
 
-const libusb_interface_descriptor* AOAPDevice::getInterfaceDescriptor(const libusb_interface* interface)
-{
-    if(interface->num_altsetting == 0)
-    {
-        throw error::Error(error::ErrorCode::USB_OBTAIN_INTERFACE_DESCRIPTOR);
-    }
+            return &(configDescriptorHandle->interface[0]);
+        }
 
-    return &interface->altsetting[0];
-}
+        const libusb_interface_descriptor* AOAPDevice::getInterfaceDescriptor(const libusb_interface* interface)
+        {
+            if (interface->num_altsetting == 0)
+            {
+                throw error::Error(error::ErrorCode::USB_OBTAIN_INTERFACE_DESCRIPTOR);
+            }
 
-}
-}
-}
+            return &interface->altsetting[0];
+        }
+
+    } // namespace usb
+} // namespace aasdk
+} // namespace f1x

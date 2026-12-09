@@ -17,221 +17,257 @@
 */
 
 #include <boost/test/unit_test.hpp>
-#include <f1x/aasdk/USB/UT/USBWrapper.mock.hpp>
-#include <f1x/aasdk/USB/UT/AccessoryModeQueryChainFactory.mock.hpp>
-#include <f1x/aasdk/USB/UT/AccessoryModeQueryChain.mock.hpp>
-#include <f1x/aasdk/USB/UT/ConnectedAccessoriesEnumeratorPromiseHandler.mock.hpp>
 #include <f1x/aasdk/USB/ConnectedAccessoriesEnumerator.hpp>
+#include <f1x/aasdk/USB/UT/AccessoryModeQueryChain.mock.hpp>
+#include <f1x/aasdk/USB/UT/AccessoryModeQueryChainFactory.mock.hpp>
+#include <f1x/aasdk/USB/UT/ConnectedAccessoriesEnumeratorPromiseHandler.mock.hpp>
+#include <f1x/aasdk/USB/UT/USBWrapper.mock.hpp>
 
 namespace f1x
 {
 namespace aasdk
 {
-namespace usb
-{
-namespace ut
-{
-
-using ::testing::_;
-using ::testing::SetArgReferee;
-using ::testing::Return;
-using ::testing::SaveArg;
-
-class ConnectedAccessoriesEnumeratorUnitTest
-{
-protected:
-    ConnectedAccessoriesEnumeratorUnitTest()
-        : queryChain_(&queryChainMock_, [](auto*) {})
-        , deviceListHandle_(&deviceList_, [](auto*) {})
-        , device_(reinterpret_cast<libusb_device*>(-1))
-        , deviceHandle_(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle_), [](auto*) {})
-        , promise_(IConnectedAccessoriesEnumerator::Promise::defer(ioService_))
+    namespace usb
     {
-        promise_->then(std::bind(&ConnectedAccessoriesEnumeratorPromiseHandlerMock::onResolve, &promiseHandlerMock_, std::placeholders::_1),
-                       std::bind(&ConnectedAccessoriesEnumeratorPromiseHandlerMock::onReject, &promiseHandlerMock_, std::placeholders::_1));
-    }
+        namespace ut
+        {
 
-    boost::asio::io_context ioService_;
-    USBWrapperMock usbWrapperMock_;
-    AccessoryModeQueryChainFactoryMock queryChainFactoryMock_;
-    AccessoryModeQueryChainMock queryChainMock_;
-    IAccessoryModeQueryChain::Pointer queryChain_;
-    DeviceList deviceList_;
-    DeviceListHandle deviceListHandle_;
-    libusb_device* device_;
-    USBWrapperMock::DummyDeviceHandle dummyDeviceHandle_;
-    DeviceHandle deviceHandle_;
-    ConnectedAccessoriesEnumeratorPromiseHandlerMock promiseHandlerMock_;
-    IConnectedAccessoriesEnumerator::Promise::Pointer promise_;
-};
+            using ::testing::_;
+            using ::testing::Return;
+            using ::testing::SaveArg;
+            using ::testing::SetArgReferee;
 
-BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_FirstDeviceIsAOAPCapables, ConnectedAccessoriesEnumeratorUnitTest)
-{
-    deviceList_.push_back(reinterpret_cast<libusb_device*>(1));
-    EXPECT_CALL(queryChainFactoryMock_, create()).WillOnce(Return(queryChain_));
-    auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(usbWrapperMock_, ioService_, queryChainFactoryMock_));
+            class ConnectedAccessoriesEnumeratorUnitTest
+            {
+              protected:
+                ConnectedAccessoriesEnumeratorUnitTest()
+                    : queryChain_(&queryChainMock_, [](auto*) {})
+                    , deviceListHandle_(&deviceList_, [](auto*) {})
+                    , device_(reinterpret_cast<libusb_device*>(-1))
+                    , deviceHandle_(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle_), [](auto*) {})
+                    , promise_(IConnectedAccessoriesEnumerator::Promise::defer(ioService_))
+                {
+                    promise_->then(std::bind(&ConnectedAccessoriesEnumeratorPromiseHandlerMock::onResolve,
+                                             &promiseHandlerMock_,
+                                             std::placeholders::_1),
+                                   std::bind(&ConnectedAccessoriesEnumeratorPromiseHandlerMock::onReject,
+                                             &promiseHandlerMock_,
+                                             std::placeholders::_1));
+                }
 
-    EXPECT_CALL(usbWrapperMock_, getDeviceList(_)).WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
-    connectedAccessoriesEnumerator->enumerate(std::move(promise_));
+                boost::asio::io_context ioService_;
+                USBWrapperMock usbWrapperMock_;
+                AccessoryModeQueryChainFactoryMock queryChainFactoryMock_;
+                AccessoryModeQueryChainMock queryChainMock_;
+                IAccessoryModeQueryChain::Pointer queryChain_;
+                DeviceList deviceList_;
+                DeviceListHandle deviceListHandle_;
+                libusb_device* device_;
+                USBWrapperMock::DummyDeviceHandle dummyDeviceHandle_;
+                DeviceHandle deviceHandle_;
+                ConnectedAccessoriesEnumeratorPromiseHandlerMock promiseHandlerMock_;
+                IConnectedAccessoriesEnumerator::Promise::Pointer promise_;
+            };
 
-    EXPECT_CALL(usbWrapperMock_, open(*deviceList_.begin(), _)).WillOnce(DoAll(SetArgReferee<1>(deviceHandle_), Return(0)));
+            BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_FirstDeviceIsAOAPCapables,
+                                    ConnectedAccessoriesEnumeratorUnitTest)
+            {
+                deviceList_.push_back(reinterpret_cast<libusb_device*>(1));
+                EXPECT_CALL(queryChainFactoryMock_, create()).WillOnce(Return(queryChain_));
+                auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(
+                    usbWrapperMock_, ioService_, queryChainFactoryMock_));
 
-    IAccessoryModeQueryChain::Promise::Pointer queryChainPromise;
-    EXPECT_CALL(queryChainMock_, start(deviceHandle_, _)).WillOnce(SaveArg<1>(&queryChainPromise));
-    ioService_.run();
-    ioService_.reset();
+                EXPECT_CALL(usbWrapperMock_, getDeviceList(_))
+                    .WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
+                connectedAccessoriesEnumerator->enumerate(std::move(promise_));
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(true));
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
-    queryChainPromise->resolve(deviceHandle_);
-    ioService_.run();
-}
+                EXPECT_CALL(usbWrapperMock_, open(*deviceList_.begin(), _))
+                    .WillOnce(DoAll(SetArgReferee<1>(deviceHandle_), Return(0)));
 
-BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_SecondDeviceIsAOAPCapable, ConnectedAccessoriesEnumeratorUnitTest)
-{
-    deviceList_.push_back(reinterpret_cast<libusb_device*>(1));
-    deviceList_.push_back(reinterpret_cast<libusb_device*>(2));
-    auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(usbWrapperMock_, ioService_, queryChainFactoryMock_));
+                IAccessoryModeQueryChain::Promise::Pointer queryChainPromise;
+                EXPECT_CALL(queryChainMock_, start(deviceHandle_, _)).WillOnce(SaveArg<1>(&queryChainPromise));
+                ioService_.run();
+                ioService_.reset();
 
-    EXPECT_CALL(queryChainFactoryMock_, create()).Times(deviceList_.size()).WillRepeatedly(Return(queryChain_));
-    EXPECT_CALL(usbWrapperMock_, getDeviceList(_)).WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
-    connectedAccessoriesEnumerator->enumerate(std::move(promise_));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(true));
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                queryChainPromise->resolve(deviceHandle_);
+                ioService_.run();
+            }
 
-    EXPECT_CALL(usbWrapperMock_, open(*deviceList_.begin(), _)).WillOnce(DoAll(SetArgReferee<1>(deviceHandle_), Return(0)));
-    IAccessoryModeQueryChain::Promise::Pointer queryChainPromise;
-    EXPECT_CALL(queryChainMock_, start(deviceHandle_, _)).WillRepeatedly(SaveArg<1>(&queryChainPromise));
-    ioService_.run();
-    ioService_.reset();
+            BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_SecondDeviceIsAOAPCapable,
+                                    ConnectedAccessoriesEnumeratorUnitTest)
+            {
+                deviceList_.push_back(reinterpret_cast<libusb_device*>(1));
+                deviceList_.push_back(reinterpret_cast<libusb_device*>(2));
+                auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(
+                    usbWrapperMock_, ioService_, queryChainFactoryMock_));
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                EXPECT_CALL(queryChainFactoryMock_, create())
+                    .Times(deviceList_.size())
+                    .WillRepeatedly(Return(queryChain_));
+                EXPECT_CALL(usbWrapperMock_, getDeviceList(_))
+                    .WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
+                connectedAccessoriesEnumerator->enumerate(std::move(promise_));
 
-    // open second device
-    USBWrapperMock::DummyDeviceHandle dummyDeviceHandle2;
-    DeviceHandle deviceHandle2(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle2), [](auto*) {});
-    EXPECT_CALL(usbWrapperMock_, open(*(++deviceList_.begin()), _)).WillOnce(DoAll(SetArgReferee<1>(deviceHandle2), Return(0)));
+                EXPECT_CALL(usbWrapperMock_, open(*deviceList_.begin(), _))
+                    .WillOnce(DoAll(SetArgReferee<1>(deviceHandle_), Return(0)));
+                IAccessoryModeQueryChain::Promise::Pointer queryChainPromise;
+                EXPECT_CALL(queryChainMock_, start(deviceHandle_, _)).WillRepeatedly(SaveArg<1>(&queryChainPromise));
+                ioService_.run();
+                ioService_.reset();
 
-    IAccessoryModeQueryChain::Promise::Pointer queryChainPromise2;
-    EXPECT_CALL(queryChainMock_, start(deviceHandle2, _)).WillRepeatedly(SaveArg<1>(&queryChainPromise2));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
 
-    queryChainPromise->reject(error::Error(error::ErrorCode::USB_AOAP_PROTOCOL_VERSION));
-    ioService_.run();
-    ioService_.reset();
+                // open second device
+                USBWrapperMock::DummyDeviceHandle dummyDeviceHandle2;
+                DeviceHandle deviceHandle2(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle2), [](auto*) {});
+                EXPECT_CALL(usbWrapperMock_, open(*(++deviceList_.begin()), _))
+                    .WillOnce(DoAll(SetArgReferee<1>(deviceHandle2), Return(0)));
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(true));
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
-    queryChainPromise2->resolve(deviceHandle2);
-    ioService_.run();
-}
+                IAccessoryModeQueryChain::Promise::Pointer queryChainPromise2;
+                EXPECT_CALL(queryChainMock_, start(deviceHandle2, _)).WillRepeatedly(SaveArg<1>(&queryChainPromise2));
 
-BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_NoAOAPCapableDevice, ConnectedAccessoriesEnumeratorUnitTest)
-{
-    for(size_t i = 1; i < 1000; ++i)
-    {
-        deviceList_.push_back(reinterpret_cast<libusb_device*>(i));
-    }
+                queryChainPromise->reject(error::Error(error::ErrorCode::USB_AOAP_PROTOCOL_VERSION));
+                ioService_.run();
+                ioService_.reset();
 
-    EXPECT_CALL(usbWrapperMock_, getDeviceList(_)).WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
-    EXPECT_CALL(queryChainFactoryMock_, create()).Times(deviceList_.size()).WillRepeatedly(Return(queryChain_));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(true));
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                queryChainPromise2->resolve(deviceHandle2);
+                ioService_.run();
+            }
 
-    auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(usbWrapperMock_, ioService_, queryChainFactoryMock_));
-    connectedAccessoriesEnumerator->enumerate(std::move(promise_));
+            BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_NoAOAPCapableDevice,
+                                    ConnectedAccessoriesEnumeratorUnitTest)
+            {
+                for (size_t i = 1; i < 1000; ++i)
+                {
+                    deviceList_.push_back(reinterpret_cast<libusb_device*>(i));
+                }
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(false));
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                EXPECT_CALL(usbWrapperMock_, getDeviceList(_))
+                    .WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
+                EXPECT_CALL(queryChainFactoryMock_, create())
+                    .Times(deviceList_.size())
+                    .WillRepeatedly(Return(queryChain_));
 
-    for(const auto& device : deviceList_)
-    {
-        USBWrapperMock::DummyDeviceHandle dummyDeviceHandle;
-        DeviceHandle deviceHandle(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle), [](auto*) {});
-        EXPECT_CALL(usbWrapperMock_, open(device, _)).WillOnce(DoAll(SetArgReferee<1>(deviceHandle), Return(0)));
+                auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(
+                    usbWrapperMock_, ioService_, queryChainFactoryMock_));
+                connectedAccessoriesEnumerator->enumerate(std::move(promise_));
 
-        IAccessoryModeQueryChain::Promise::Pointer queryChainPromise;
-        EXPECT_CALL(queryChainMock_, start(deviceHandle, _)).WillRepeatedly(SaveArg<1>(&queryChainPromise));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(false));
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
 
-        ioService_.run();
-        ioService_.reset();
+                for (const auto& device : deviceList_)
+                {
+                    USBWrapperMock::DummyDeviceHandle dummyDeviceHandle;
+                    DeviceHandle deviceHandle(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle),
+                                              [](auto*) {});
+                    EXPECT_CALL(usbWrapperMock_, open(device, _))
+                        .WillOnce(DoAll(SetArgReferee<1>(deviceHandle), Return(0)));
 
-        queryChainPromise->reject(error::Error(error::ErrorCode::USB_AOAP_PROTOCOL_VERSION));
-    }
+                    IAccessoryModeQueryChain::Promise::Pointer queryChainPromise;
+                    EXPECT_CALL(queryChainMock_, start(deviceHandle, _)).WillRepeatedly(SaveArg<1>(&queryChainPromise));
 
-    ioService_.run();
-}
+                    ioService_.run();
+                    ioService_.reset();
 
-BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_GetDeviceListFailed, ConnectedAccessoriesEnumeratorUnitTest)
-{
-    EXPECT_CALL(usbWrapperMock_, getDeviceList(_)).WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(-1)));
-    EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
-    EXPECT_CALL(promiseHandlerMock_, onReject(error::Error(error::ErrorCode::USB_LIST_DEVICES)));
+                    queryChainPromise->reject(error::Error(error::ErrorCode::USB_AOAP_PROTOCOL_VERSION));
+                }
 
-    auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(usbWrapperMock_, ioService_, queryChainFactoryMock_));
-    connectedAccessoriesEnumerator->enumerate(std::move(promise_));
+                ioService_.run();
+            }
 
-    ioService_.run();
-}
+            BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_GetDeviceListFailed,
+                                    ConnectedAccessoriesEnumeratorUnitTest)
+            {
+                EXPECT_CALL(usbWrapperMock_, getDeviceList(_))
+                    .WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(-1)));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
+                EXPECT_CALL(promiseHandlerMock_, onReject(error::Error(error::ErrorCode::USB_LIST_DEVICES)));
 
-BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_EmptyDevicesList, ConnectedAccessoriesEnumeratorUnitTest)
-{
-    EXPECT_CALL(usbWrapperMock_, getDeviceList(_)).WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
-    EXPECT_CALL(promiseHandlerMock_, onResolve(false));
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(
+                    usbWrapperMock_, ioService_, queryChainFactoryMock_));
+                connectedAccessoriesEnumerator->enumerate(std::move(promise_));
 
-    auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(usbWrapperMock_, ioService_, queryChainFactoryMock_));
-    connectedAccessoriesEnumerator->enumerate(std::move(promise_));
+                ioService_.run();
+            }
 
-    ioService_.run();
-}
+            BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_EmptyDevicesList,
+                                    ConnectedAccessoriesEnumeratorUnitTest)
+            {
+                EXPECT_CALL(usbWrapperMock_, getDeviceList(_))
+                    .WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(false));
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
 
-BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_OpenDeviceFailed, ConnectedAccessoriesEnumeratorUnitTest)
-{
-    for(size_t i = 1; i < 1000; ++i)
-    {
-        deviceList_.push_back(reinterpret_cast<libusb_device*>(i));
-    }
+                auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(
+                    usbWrapperMock_, ioService_, queryChainFactoryMock_));
+                connectedAccessoriesEnumerator->enumerate(std::move(promise_));
 
-    EXPECT_CALL(usbWrapperMock_, getDeviceList(_)).WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
+                ioService_.run();
+            }
 
-    auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(usbWrapperMock_, ioService_, queryChainFactoryMock_));
-    connectedAccessoriesEnumerator->enumerate(std::move(promise_));
+            BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_OpenDeviceFailed,
+                                    ConnectedAccessoriesEnumeratorUnitTest)
+            {
+                for (size_t i = 1; i < 1000; ++i)
+                {
+                    deviceList_.push_back(reinterpret_cast<libusb_device*>(i));
+                }
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(false));
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                EXPECT_CALL(usbWrapperMock_, getDeviceList(_))
+                    .WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
 
-    for(const auto& device : deviceList_)
-    {
-        EXPECT_CALL(usbWrapperMock_, open(device, _)).WillOnce(DoAll(SetArgReferee<1>(nullptr), Return(0xFFF)));
-    }
+                auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(
+                    usbWrapperMock_, ioService_, queryChainFactoryMock_));
+                connectedAccessoriesEnumerator->enumerate(std::move(promise_));
 
-    ioService_.run();
-}
+                EXPECT_CALL(promiseHandlerMock_, onResolve(false));
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
 
-BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_CancelEnumeration, ConnectedAccessoriesEnumeratorUnitTest)
-{
-    deviceList_.push_back(reinterpret_cast<libusb_device*>(1));
-    EXPECT_CALL(queryChainFactoryMock_, create()).WillOnce(Return(queryChain_));
-    auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(usbWrapperMock_, ioService_, queryChainFactoryMock_));
+                for (const auto& device : deviceList_)
+                {
+                    EXPECT_CALL(usbWrapperMock_, open(device, _))
+                        .WillOnce(DoAll(SetArgReferee<1>(nullptr), Return(0xFFF)));
+                }
 
-    EXPECT_CALL(usbWrapperMock_, getDeviceList(_)).WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
-    connectedAccessoriesEnumerator->enumerate(std::move(promise_));
+                ioService_.run();
+            }
 
-    EXPECT_CALL(usbWrapperMock_, open(*deviceList_.begin(), _)).WillOnce(DoAll(SetArgReferee<1>(deviceHandle_), Return(0)));
+            BOOST_FIXTURE_TEST_CASE(ConnectedAccessoriesEnumerator_CancelEnumeration,
+                                    ConnectedAccessoriesEnumeratorUnitTest)
+            {
+                deviceList_.push_back(reinterpret_cast<libusb_device*>(1));
+                EXPECT_CALL(queryChainFactoryMock_, create()).WillOnce(Return(queryChain_));
+                auto connectedAccessoriesEnumerator(std::make_shared<ConnectedAccessoriesEnumerator>(
+                    usbWrapperMock_, ioService_, queryChainFactoryMock_));
 
-    IAccessoryModeQueryChain::Promise::Pointer queryChainPromise;
-    EXPECT_CALL(queryChainMock_, start(deviceHandle_, _)).WillOnce(SaveArg<1>(&queryChainPromise));
-    ioService_.run();
-    ioService_.reset();
+                EXPECT_CALL(usbWrapperMock_, getDeviceList(_))
+                    .WillOnce(DoAll(SetArgReferee<0>(deviceListHandle_), Return(0)));
+                connectedAccessoriesEnumerator->enumerate(std::move(promise_));
 
-    EXPECT_CALL(queryChainMock_, cancel());
-    connectedAccessoriesEnumerator->cancel();
+                EXPECT_CALL(usbWrapperMock_, open(*deviceList_.begin(), _))
+                    .WillOnce(DoAll(SetArgReferee<1>(deviceHandle_), Return(0)));
 
-    error::Error e(error::ErrorCode::OPERATION_ABORTED);
-    EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
-    EXPECT_CALL(promiseHandlerMock_, onReject(e));
-    queryChainPromise->reject(e);
-    ioService_.run();
-}
+                IAccessoryModeQueryChain::Promise::Pointer queryChainPromise;
+                EXPECT_CALL(queryChainMock_, start(deviceHandle_, _)).WillOnce(SaveArg<1>(&queryChainPromise));
+                ioService_.run();
+                ioService_.reset();
 
-}
-}
-}
-}
+                EXPECT_CALL(queryChainMock_, cancel());
+                connectedAccessoriesEnumerator->cancel();
+
+                error::Error e(error::ErrorCode::OPERATION_ABORTED);
+                EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
+                EXPECT_CALL(promiseHandlerMock_, onReject(e));
+                queryChainPromise->reject(e);
+                ioService_.run();
+            }
+
+        } // namespace ut
+    } // namespace usb
+} // namespace aasdk
+} // namespace f1x

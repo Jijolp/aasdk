@@ -22,41 +22,38 @@ namespace f1x
 {
 namespace aasdk
 {
-namespace io
-{
+    namespace io
+    {
 
-IOContextWrapper::IOContextWrapper()
-    : ioService_(nullptr)
-    , strand_(nullptr)
-{
+        IOContextWrapper::IOContextWrapper()
+            : ioService_(nullptr)
+            , strand_(nullptr)
+        {
+        }
 
-}
+        IOContextWrapper::IOContextWrapper(boost::asio::io_context& ioService)
+            : ioService_(&ioService)
+            , strand_(nullptr)
+        {
+        }
 
-IOContextWrapper::IOContextWrapper(boost::asio::io_context& ioService)
-    : ioService_(&ioService)
-    , strand_(nullptr)
-{
+        IOContextWrapper::IOContextWrapper(boost::asio::io_context::strand& strand)
+            : ioService_(nullptr)
+            , strand_(&strand)
+        {
+        }
 
-}
+        void IOContextWrapper::reset()
+        {
+            ioService_ = nullptr;
+            strand_ = nullptr;
+        }
 
-IOContextWrapper::IOContextWrapper(boost::asio::io_context::strand& strand)
-    : ioService_(nullptr)
-    , strand_(&strand)
-{
+        bool IOContextWrapper::isActive() const
+        {
+            return ioService_ != nullptr || strand_ != nullptr;
+        }
 
-}
-
-void IOContextWrapper::reset()
-{
-    ioService_ = nullptr;
-    strand_ = nullptr;
-}
-
-bool IOContextWrapper::isActive() const
-{
-    return ioService_ != nullptr || strand_ != nullptr;
-}
-
-}
-}
-}
+    } // namespace io
+} // namespace aasdk
+} // namespace f1x

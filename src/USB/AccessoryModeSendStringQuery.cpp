@@ -16,55 +16,70 @@
 *  along with aasdk. If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <iomanip>
 #include <f1x/aasdk/USB/AccessoryModeSendStringQuery.hpp>
 #include <f1x/aasdk/USB/USBEndpoint.hpp>
+#include <iomanip>
 
 namespace f1x
 {
 namespace aasdk
 {
-namespace usb
-{
+    namespace usb
+    {
 
-AccessoryModeSendStringQuery::AccessoryModeSendStringQuery(boost::asio::io_context& ioService, IUSBWrapper& usbWrapper, IUSBEndpoint::Pointer usbEndpoint,
-                                                           AccessoryModeSendStringType sendStringType, const std::string& queryValue)
-    : AccessoryModeQuery(ioService, std::move(usbEndpoint))
-    , sendStringType_(std::move(sendStringType))
-{
-    data_.resize(8);
-    data_.insert(data_.end(), queryValue.begin(), queryValue.end());
-    data_.push_back('\0');
-
-    usbWrapper.fillControlSetup(&data_[0], LIBUSB_ENDPOINT_OUT | USB_TYPE_VENDOR, ACC_REQ_SEND_STRING, 0, static_cast<uint16_t>(sendStringType_), data_.size() - 8);
-}
-
-void AccessoryModeSendStringQuery::start(Promise::Pointer promise)
-{
-    boost::asio::dispatch(strand_, [this, self = this->shared_from_this(), promise = std::move(promise)]() mutable {
-        if(promise_ != nullptr)
+        AccessoryModeSendStringQuery::AccessoryModeSendStringQuery(boost::asio::io_context& ioService,
+                                                                   IUSBWrapper& usbWrapper,
+                                                                   IUSBEndpoint::Pointer usbEndpoint,
+                                                                   AccessoryModeSendStringType sendStringType,
+                                                                   const std::string& queryValue)
+            : AccessoryModeQuery(ioService, std::move(usbEndpoint))
+            , sendStringType_(std::move(sendStringType))
         {
-            promise->reject(error::Error(error::ErrorCode::OPERATION_IN_PROGRESS));
+            data_.resize(8);
+            data_.insert(data_.end(), queryValue.begin(), queryValue.end());
+            data_.push_back('\0');
+
+            usbWrapper.fillControlSetup(&data_[0],
+                                        LIBUSB_ENDPOINT_OUT | USB_TYPE_VENDOR,
+                                        ACC_REQ_SEND_STRING,
+                                        0,
+                                        static_cast<uint16_t>(sendStringType_),
+                                        data_.size() - 8);
         }
-        else
+
+        void AccessoryModeSendStringQuery::start(Promise::Pointer promise)
         {
-            promise_ = std::move(promise);
+            boost::asio::dispatch(strand_,
+                                  [this, self = this->shared_from_this(), promise = std::move(promise)]() mutable
+                                  {
+                                      if (promise_ != nullptr)
+                                      {
+                                          promise->reject(error::Error(error::ErrorCode::OPERATION_IN_PROGRESS));
+                                      }
+                                      else
+                                      {
+                                          promise_ = std::move(promise);
 
-            auto usbEndpointPromise = IUSBEndpoint::Promise::defer(strand_);
-            usbEndpointPromise->then([this, self = this->shared_from_this()](size_t bytesTransferred) mutable {
-                    promise_->resolve(usbEndpoint_);
-                    promise_.reset();
-                },
-                [this, self = this->shared_from_this()](const error::Error& e) mutable {
-                    promise_->reject(e);
-                    promise_.reset();
-                });
+                                          auto usbEndpointPromise = IUSBEndpoint::Promise::defer(strand_);
+                                          usbEndpointPromise->then(
+                                              [this, self = this->shared_from_this()](size_t bytesTransferred) mutable
+                                              {
+                                                  promise_->resolve(usbEndpoint_);
+                                                  promise_.reset();
+                                              },
+                                              [this, self = this->shared_from_this()](const error::Error& e) mutable
+                                              {
+                                                  promise_->reject(e);
+                                                  promise_.reset();
+                                              });
 
-            usbEndpoint_->controlTransfer(common::DataBuffer(data_), cTransferTimeoutMs, std::move(usbEndpointPromise));
+                                          usbEndpoint_->controlTransfer(common::DataBuffer(data_),
+                                                                        cTransferTimeoutMs,
+                                                                        std::move(usbEndpointPromise));
+                                      }
+                                  });
         }
-    });
-}
 
-}
-}
-}
+    } // namespace usb
+} // namespace aasdk
+} // namespace f1x

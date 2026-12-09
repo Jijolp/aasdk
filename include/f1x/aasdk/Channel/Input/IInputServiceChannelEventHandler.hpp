@@ -19,6 +19,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <f1x/aasdk/Error/Error.hpp>
 #include <aasdk_proto/ChannelOpenRequestMessage.pb.h>
 #include <aasdk_proto/BindingRequestMessage.pb.h>
 

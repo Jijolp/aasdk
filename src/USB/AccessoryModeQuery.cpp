@@ -23,21 +23,20 @@ namespace f1x
 {
 namespace aasdk
 {
-namespace usb
-{
+    namespace usb
+    {
 
-AccessoryModeQuery::AccessoryModeQuery(boost::asio::io_context& ioService, IUSBEndpoint::Pointer usbEndpoint)
-    : strand_(ioService)
-    , usbEndpoint_(std::move(usbEndpoint))
-{
+        AccessoryModeQuery::AccessoryModeQuery(boost::asio::io_context& ioService, IUSBEndpoint::Pointer usbEndpoint)
+            : strand_(ioService)
+            , usbEndpoint_(std::move(usbEndpoint))
+        {
+        }
 
-}
+        void AccessoryModeQuery::cancel()
+        {
+            usbEndpoint_->cancelTransfers();
+        }
 
-void AccessoryModeQuery::cancel()
-{
-    usbEndpoint_->cancelTransfers();
-}
-
-}
-}
-}
+    } // namespace usb
+} // namespace aasdk
+} // namespace f1x

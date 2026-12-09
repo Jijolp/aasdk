@@ -17,63 +17,63 @@
 */
 
 #include <boost/test/unit_test.hpp>
-#include <f1x/aasdk/USB/UT/USBWrapper.mock.hpp>
 #include <f1x/aasdk/USB/AOAPDevice.hpp>
+#include <f1x/aasdk/USB/UT/USBWrapper.mock.hpp>
 
 namespace f1x
 {
 namespace aasdk
 {
-namespace usb
-{
-namespace ut
-{
+    namespace usb
+    {
+        namespace ut
+        {
 
-BOOST_AUTO_TEST_CASE(AOAPDevice_OutEndpointFirst)
-{
-    USBWrapperMock usbWrapperMock;
-    boost::asio::io_context ioService;
-    USBWrapperMock::DummyDeviceHandle dummyDeviceHandle;
-    DeviceHandle deviceHandle(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle), [](auto*) {});
+            BOOST_AUTO_TEST_CASE(AOAPDevice_OutEndpointFirst)
+            {
+                USBWrapperMock usbWrapperMock;
+                boost::asio::io_context ioService;
+                USBWrapperMock::DummyDeviceHandle dummyDeviceHandle;
+                DeviceHandle deviceHandle(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle), [](auto*) {});
 
-    libusb_endpoint_descriptor endpointDescriptor[2];
-    endpointDescriptor[0].bEndpointAddress = LIBUSB_ENDPOINT_OUT + 4;
-    endpointDescriptor[1].bEndpointAddress = LIBUSB_ENDPOINT_IN + 6;
+                libusb_endpoint_descriptor endpointDescriptor[2];
+                endpointDescriptor[0].bEndpointAddress = LIBUSB_ENDPOINT_OUT + 4;
+                endpointDescriptor[1].bEndpointAddress = LIBUSB_ENDPOINT_IN + 6;
 
-    libusb_interface_descriptor interfaceDescriptor;
-    interfaceDescriptor.bInterfaceNumber = 55;
-    interfaceDescriptor.bNumEndpoints = 2;
-    interfaceDescriptor.endpoint = endpointDescriptor;
+                libusb_interface_descriptor interfaceDescriptor;
+                interfaceDescriptor.bInterfaceNumber = 55;
+                interfaceDescriptor.bNumEndpoints = 2;
+                interfaceDescriptor.endpoint = endpointDescriptor;
 
-    EXPECT_CALL(usbWrapperMock, releaseInterface(deviceHandle, interfaceDescriptor.bInterfaceNumber));
-    AOAPDevice aoapDevice(usbWrapperMock, ioService, deviceHandle, &interfaceDescriptor);
-    BOOST_TEST(endpointDescriptor[0].bEndpointAddress == aoapDevice.getOutEndpoint().getAddress());
-    BOOST_TEST(endpointDescriptor[1].bEndpointAddress == aoapDevice.getInEndpoint().getAddress());
-}
+                EXPECT_CALL(usbWrapperMock, releaseInterface(deviceHandle, interfaceDescriptor.bInterfaceNumber));
+                AOAPDevice aoapDevice(usbWrapperMock, ioService, deviceHandle, &interfaceDescriptor);
+                BOOST_TEST(endpointDescriptor[0].bEndpointAddress == aoapDevice.getOutEndpoint().getAddress());
+                BOOST_TEST(endpointDescriptor[1].bEndpointAddress == aoapDevice.getInEndpoint().getAddress());
+            }
 
-BOOST_AUTO_TEST_CASE(AOAPDevice_InEndpointFirst)
-{
-    USBWrapperMock usbWrapperMock;
-    boost::asio::io_context ioService;
-    USBWrapperMock::DummyDeviceHandle dummyDeviceHandle;
-    DeviceHandle deviceHandle(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle), [](auto*) {});
+            BOOST_AUTO_TEST_CASE(AOAPDevice_InEndpointFirst)
+            {
+                USBWrapperMock usbWrapperMock;
+                boost::asio::io_context ioService;
+                USBWrapperMock::DummyDeviceHandle dummyDeviceHandle;
+                DeviceHandle deviceHandle(reinterpret_cast<libusb_device_handle*>(&dummyDeviceHandle), [](auto*) {});
 
-    libusb_endpoint_descriptor endpointDescriptor[2];
-    endpointDescriptor[0].bEndpointAddress = LIBUSB_ENDPOINT_IN + 4;
-    endpointDescriptor[1].bEndpointAddress = LIBUSB_ENDPOINT_OUT + 6;
+                libusb_endpoint_descriptor endpointDescriptor[2];
+                endpointDescriptor[0].bEndpointAddress = LIBUSB_ENDPOINT_IN + 4;
+                endpointDescriptor[1].bEndpointAddress = LIBUSB_ENDPOINT_OUT + 6;
 
-    libusb_interface_descriptor interfaceDescriptor;
-    interfaceDescriptor.bInterfaceNumber = 55;
-    interfaceDescriptor.bNumEndpoints = 2;
-    interfaceDescriptor.endpoint = endpointDescriptor;
+                libusb_interface_descriptor interfaceDescriptor;
+                interfaceDescriptor.bInterfaceNumber = 55;
+                interfaceDescriptor.bNumEndpoints = 2;
+                interfaceDescriptor.endpoint = endpointDescriptor;
 
-    EXPECT_CALL(usbWrapperMock, releaseInterface(deviceHandle, interfaceDescriptor.bInterfaceNumber));
-    AOAPDevice aoapDevice(usbWrapperMock, ioService, deviceHandle, &interfaceDescriptor);
-    BOOST_TEST(endpointDescriptor[0].bEndpointAddress == aoapDevice.getInEndpoint().getAddress());
-    BOOST_TEST(endpointDescriptor[1].bEndpointAddress == aoapDevice.getOutEndpoint().getAddress());
-}
+                EXPECT_CALL(usbWrapperMock, releaseInterface(deviceHandle, interfaceDescriptor.bInterfaceNumber));
+                AOAPDevice aoapDevice(usbWrapperMock, ioService, deviceHandle, &interfaceDescriptor);
+                BOOST_TEST(endpointDescriptor[0].bEndpointAddress == aoapDevice.getInEndpoint().getAddress());
+                BOOST_TEST(endpointDescriptor[1].bEndpointAddress == aoapDevice.getOutEndpoint().getAddress());
+            }
 
-}
-}
-}
-}
+        } // namespace ut
+    } // namespace usb
+} // namespace aasdk
+} // namespace f1x

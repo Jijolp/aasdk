@@ -17,116 +17,123 @@
 */
 
 #include <boost/test/unit_test.hpp>
-#include <f1x/aasdk/TCP/UT/TCPWrapper.mock.hpp>
-#include <f1x/aasdk/TCP/UT/TCPEndpointPromiseHandler.mock.hpp>
 #include <f1x/aasdk/TCP/TCPEndpoint.hpp>
+#include <f1x/aasdk/TCP/UT/TCPEndpointPromiseHandler.mock.hpp>
+#include <f1x/aasdk/TCP/UT/TCPWrapper.mock.hpp>
 
 namespace f1x
 {
 namespace aasdk
 {
-namespace tcp
-{
-namespace ut
-{
-
-using ::testing::_;
-using ::testing::SaveArg;
-
-class TCPEndpointUnitTest
-{
-protected:
-    TCPEndpointUnitTest()
-        : socket_(std::make_shared<boost::asio::ip::tcp::socket>(ioService_))
-        , promise_(ITCPEndpoint::Promise::defer(ioService_))
+    namespace tcp
     {
-        promise_->then(std::bind(&TCPEndpointPromiseHandlerMock::onResolve, &promiseHandlerMock_, std::placeholders::_1),
-                       std::bind(&TCPEndpointPromiseHandlerMock::onReject, &promiseHandlerMock_, std::placeholders::_1));
-    }
+        namespace ut
+        {
 
-    TCPWrapperMock tcpWrapperMock_;
-    TCPEndpointPromiseHandlerMock promiseHandlerMock_;
-    boost::asio::io_context ioService_;
-    ITCPEndpoint::SocketPointer socket_;
-    ITCPEndpoint::Promise::Pointer promise_;
-};
+            using ::testing::_;
+            using ::testing::SaveArg;
 
-BOOST_FIXTURE_TEST_CASE(TCPEndpoint_Receive, TCPEndpointUnitTest)
-{
-    auto tcpEndpoint = std::make_shared<TCPEndpoint>(tcpWrapperMock_, std::move(socket_));
+            class TCPEndpointUnitTest
+            {
+              protected:
+                TCPEndpointUnitTest()
+                    : socket_(std::make_shared<boost::asio::ip::tcp::socket>(ioService_))
+                    , promise_(ITCPEndpoint::Promise::defer(ioService_))
+                {
+                    promise_->then(
+                        std::bind(
+                            &TCPEndpointPromiseHandlerMock::onResolve, &promiseHandlerMock_, std::placeholders::_1),
+                        std::bind(
+                            &TCPEndpointPromiseHandlerMock::onReject, &promiseHandlerMock_, std::placeholders::_1));
+                }
 
-    common::DataBuffer buffer;
-    ITCPWrapper::Handler handler;
-    EXPECT_CALL(tcpWrapperMock_, asyncRead(_, _, _)).WillOnce(DoAll(SaveArg<1>(&buffer), SaveArg<2>(&handler)));
+                TCPWrapperMock tcpWrapperMock_;
+                TCPEndpointPromiseHandlerMock promiseHandlerMock_;
+                boost::asio::io_context ioService_;
+                ITCPEndpoint::SocketPointer socket_;
+                ITCPEndpoint::Promise::Pointer promise_;
+            };
 
-    common::Data actualData(100, 0);
-    tcpEndpoint->receive(common::DataBuffer(actualData), std::move(promise_));
+            BOOST_FIXTURE_TEST_CASE(TCPEndpoint_Receive, TCPEndpointUnitTest)
+            {
+                auto tcpEndpoint = std::make_shared<TCPEndpoint>(tcpWrapperMock_, std::move(socket_));
 
-    const common::Data expectedData(actualData.size(), 0x5F);
-    std::copy(expectedData.begin(), expectedData.end(), buffer.data);
+                common::DataBuffer buffer;
+                ITCPWrapper::Handler handler;
+                EXPECT_CALL(tcpWrapperMock_, asyncRead(_, _, _))
+                    .WillOnce(DoAll(SaveArg<1>(&buffer), SaveArg<2>(&handler)));
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(expectedData.size()));
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
-    handler(boost::system::error_code(), expectedData.size());
+                common::Data actualData(100, 0);
+                tcpEndpoint->receive(common::DataBuffer(actualData), std::move(promise_));
 
-    ioService_.run();
+                const common::Data expectedData(actualData.size(), 0x5F);
+                std::copy(expectedData.begin(), expectedData.end(), buffer.data);
 
-    BOOST_CHECK_EQUAL_COLLECTIONS(actualData.begin(), actualData.end(), expectedData.begin(), expectedData.end());
-}
+                EXPECT_CALL(promiseHandlerMock_, onResolve(expectedData.size()));
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                handler(boost::system::error_code(), expectedData.size());
 
-BOOST_FIXTURE_TEST_CASE(TCPEndpoint_ReceiveError, TCPEndpointUnitTest)
-{
-    auto tcpEndpoint = std::make_shared<TCPEndpoint>(tcpWrapperMock_, std::move(socket_));
+                ioService_.run();
 
-    common::DataBuffer buffer;
-    ITCPWrapper::Handler handler;
-    EXPECT_CALL(tcpWrapperMock_, asyncRead(_, _, _)).WillOnce(DoAll(SaveArg<1>(&buffer), SaveArg<2>(&handler)));
+                BOOST_CHECK_EQUAL_COLLECTIONS(
+                    actualData.begin(), actualData.end(), expectedData.begin(), expectedData.end());
+            }
 
-    common::Data actualData(100, 0);
-    tcpEndpoint->receive(common::DataBuffer(actualData), std::move(promise_));
+            BOOST_FIXTURE_TEST_CASE(TCPEndpoint_ReceiveError, TCPEndpointUnitTest)
+            {
+                auto tcpEndpoint = std::make_shared<TCPEndpoint>(tcpWrapperMock_, std::move(socket_));
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
-    EXPECT_CALL(promiseHandlerMock_, onReject(error::Error(error::ErrorCode::TCP_TRANSFER, boost::asio::error::bad_descriptor)));
-    handler(boost::asio::error::bad_descriptor, 0);
+                common::DataBuffer buffer;
+                ITCPWrapper::Handler handler;
+                EXPECT_CALL(tcpWrapperMock_, asyncRead(_, _, _))
+                    .WillOnce(DoAll(SaveArg<1>(&buffer), SaveArg<2>(&handler)));
 
-    ioService_.run();
-}
+                common::Data actualData(100, 0);
+                tcpEndpoint->receive(common::DataBuffer(actualData), std::move(promise_));
 
-BOOST_FIXTURE_TEST_CASE(TCPEndpoint_Send, TCPEndpointUnitTest)
-{
-    auto tcpEndpoint = std::make_shared<TCPEndpoint>(tcpWrapperMock_, std::move(socket_));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
+                EXPECT_CALL(promiseHandlerMock_,
+                            onReject(error::Error(error::ErrorCode::TCP_TRANSFER, boost::asio::error::bad_descriptor)));
+                handler(boost::asio::error::bad_descriptor, 0);
 
-    common::Data actualData(100, 0);
-    common::DataConstBuffer buffer(actualData);
-    ITCPWrapper::Handler handler;
-    EXPECT_CALL(tcpWrapperMock_, asyncWrite(_, buffer, _)).WillOnce(SaveArg<2>(&handler));
-    tcpEndpoint->send(common::DataConstBuffer(actualData), std::move(promise_));
+                ioService_.run();
+            }
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(actualData.size()));
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
-    handler(boost::system::error_code(), actualData.size());
+            BOOST_FIXTURE_TEST_CASE(TCPEndpoint_Send, TCPEndpointUnitTest)
+            {
+                auto tcpEndpoint = std::make_shared<TCPEndpoint>(tcpWrapperMock_, std::move(socket_));
 
-    ioService_.run();
-}
+                common::Data actualData(100, 0);
+                common::DataConstBuffer buffer(actualData);
+                ITCPWrapper::Handler handler;
+                EXPECT_CALL(tcpWrapperMock_, asyncWrite(_, buffer, _)).WillOnce(SaveArg<2>(&handler));
+                tcpEndpoint->send(common::DataConstBuffer(actualData), std::move(promise_));
 
-BOOST_FIXTURE_TEST_CASE(TCPEndpoint_SendError, TCPEndpointUnitTest)
-{
-    auto tcpEndpoint = std::make_shared<TCPEndpoint>(tcpWrapperMock_, std::move(socket_));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(actualData.size()));
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                handler(boost::system::error_code(), actualData.size());
 
-    common::Data actualData(100, 0);
-    common::DataConstBuffer buffer(actualData);
-    ITCPWrapper::Handler handler;
-    EXPECT_CALL(tcpWrapperMock_, asyncWrite(_, buffer, _)).WillOnce(SaveArg<2>(&handler));
-    tcpEndpoint->send(common::DataConstBuffer(actualData), std::move(promise_));
+                ioService_.run();
+            }
 
-    EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
-    EXPECT_CALL(promiseHandlerMock_, onReject(error::Error(error::ErrorCode::OPERATION_ABORTED)));
-    handler(boost::asio::error::operation_aborted, 0);
+            BOOST_FIXTURE_TEST_CASE(TCPEndpoint_SendError, TCPEndpointUnitTest)
+            {
+                auto tcpEndpoint = std::make_shared<TCPEndpoint>(tcpWrapperMock_, std::move(socket_));
 
-    ioService_.run();
-}
+                common::Data actualData(100, 0);
+                common::DataConstBuffer buffer(actualData);
+                ITCPWrapper::Handler handler;
+                EXPECT_CALL(tcpWrapperMock_, asyncWrite(_, buffer, _)).WillOnce(SaveArg<2>(&handler));
+                tcpEndpoint->send(common::DataConstBuffer(actualData), std::move(promise_));
 
-}
-}
-}
-}
+                EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
+                EXPECT_CALL(promiseHandlerMock_, onReject(error::Error(error::ErrorCode::OPERATION_ABORTED)));
+                handler(boost::asio::error::operation_aborted, 0);
+
+                ioService_.run();
+            }
+
+        } // namespace ut
+    } // namespace tcp
+} // namespace aasdk
+} // namespace f1x

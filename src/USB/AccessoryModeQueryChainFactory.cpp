@@ -16,31 +16,30 @@
 *  along with aasdk. If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <f1x/aasdk/USB/AccessoryModeQueryChainFactory.hpp>
 #include <f1x/aasdk/USB/AccessoryModeQueryChain.hpp>
+#include <f1x/aasdk/USB/AccessoryModeQueryChainFactory.hpp>
 
 namespace f1x
 {
 namespace aasdk
 {
-namespace usb
-{
+    namespace usb
+    {
 
-AccessoryModeQueryChainFactory::AccessoryModeQueryChainFactory(IUSBWrapper& usbWrapper,
-                                                               boost::asio::io_context& ioService,
-                                                               IAccessoryModeQueryFactory& queryFactory)
-    : usbWrapper_(usbWrapper)
-    , ioService_(ioService)
-    , queryFactory_(queryFactory)
-{
+        AccessoryModeQueryChainFactory::AccessoryModeQueryChainFactory(IUSBWrapper& usbWrapper,
+                                                                       boost::asio::io_context& ioService,
+                                                                       IAccessoryModeQueryFactory& queryFactory)
+            : usbWrapper_(usbWrapper)
+            , ioService_(ioService)
+            , queryFactory_(queryFactory)
+        {
+        }
 
-}
+        IAccessoryModeQueryChain::Pointer AccessoryModeQueryChainFactory::create()
+        {
+            return std::make_shared<AccessoryModeQueryChain>(usbWrapper_, ioService_, queryFactory_);
+        }
 
-IAccessoryModeQueryChain::Pointer AccessoryModeQueryChainFactory::create()
-{
-    return std::make_shared<AccessoryModeQueryChain>(usbWrapper_, ioService_, queryFactory_);
-}
-
-}
-}
-}
+    } // namespace usb
+} // namespace aasdk
+} // namespace f1x

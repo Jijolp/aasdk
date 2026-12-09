@@ -22,18 +22,18 @@ namespace f1x
 {
 namespace aasdk
 {
-namespace channel
-{
-namespace av
-{
+    namespace channel
+    {
+        namespace av
+        {
 
-MediaAudioServiceChannel::MediaAudioServiceChannel(boost::asio::io_context::strand& strand, messenger::IMessenger::Pointer messenger)
-    : AudioServiceChannel(strand, std::move(messenger), messenger::ChannelId::MEDIA_AUDIO)
-{
+            MediaAudioServiceChannel::MediaAudioServiceChannel(boost::asio::io_context::strand& strand,
+                                                               messenger::IMessenger::Pointer messenger)
+                : AudioServiceChannel(strand, std::move(messenger), messenger::ChannelId::MEDIA_AUDIO)
+            {
+            }
 
-}
-
-}
-}
-}
-}
+        } // namespace av
+    } // namespace channel
+} // namespace aasdk
+} // namespace f1x

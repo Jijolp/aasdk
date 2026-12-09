@@ -22,88 +22,94 @@ namespace f1x
 {
 namespace aasdk
 {
-namespace transport
-{
+    namespace transport
+    {
 
-Transport::Transport(boost::asio::io_context& ioService)
-    : receiveStrand_(ioService)
-    , sendStrand_(ioService)
-{}
+        Transport::Transport(boost::asio::io_context& ioService)
+            : receiveStrand_(ioService)
+            , sendStrand_(ioService)
+        {
+        }
 
-void Transport::receive(size_t size, ReceivePromise::Pointer promise)
-{
-    boost::asio::dispatch(receiveStrand_, [this, self = this->shared_from_this(), size, promise = std::move(promise)]() mutable {
-        receiveQueue_.emplace_back(std::make_pair(size, std::move(promise)));
+        void Transport::receive(size_t size, ReceivePromise::Pointer promise)
+        {
+            boost::asio::dispatch(receiveStrand_,
+                                  [this, self = this->shared_from_this(), size, promise = std::move(promise)]() mutable
+                                  {
+                                      receiveQueue_.emplace_back(std::make_pair(size, std::move(promise)));
 
-        if(receiveQueue_.size() == 1)
+                                      if (receiveQueue_.size() == 1)
+                                      {
+                                          try
+                                          {
+                                              this->distributeReceivedData();
+                                          }
+                                          catch (const error::Error& e)
+                                          {
+                                              this->rejectReceivePromises(e);
+                                          }
+                                      }
+                                  });
+        }
+
+        void Transport::receiveHandler(size_t bytesTransferred)
         {
             try
             {
+                receivedDataSink_.commit(bytesTransferred);
                 this->distributeReceivedData();
             }
-            catch(const error::Error& e)
+            catch (const error::Error& e)
             {
                 this->rejectReceivePromises(e);
             }
         }
-    });
-}
 
-void Transport::receiveHandler(size_t bytesTransferred)
-{
-    try
-    {
-        receivedDataSink_.commit(bytesTransferred);
-        this->distributeReceivedData();
-    }
-    catch(const error::Error& e)
-    {
-        this->rejectReceivePromises(e);
-    }
-}
-
-void Transport::distributeReceivedData()
-{
-    for(auto queueElement = receiveQueue_.begin(); queueElement != receiveQueue_.end();)
-    {
-        if(receivedDataSink_.getAvailableSize() < queueElement->first)
+        void Transport::distributeReceivedData()
         {
-            auto buffer = receivedDataSink_.fill();
-            this->enqueueReceive(std::move(buffer));
+            for (auto queueElement = receiveQueue_.begin(); queueElement != receiveQueue_.end();)
+            {
+                if (receivedDataSink_.getAvailableSize() < queueElement->first)
+                {
+                    auto buffer = receivedDataSink_.fill();
+                    this->enqueueReceive(std::move(buffer));
 
-            break;
+                    break;
+                }
+                else
+                {
+                    auto data(receivedDataSink_.consume(queueElement->first));
+                    queueElement->second->resolve(std::move(data));
+                    queueElement = receiveQueue_.erase(queueElement);
+                }
+            }
         }
-        else
+
+        void Transport::rejectReceivePromises(const error::Error& e)
         {
-            auto data(receivedDataSink_.consume(queueElement->first));
-            queueElement->second->resolve(std::move(data));
-            queueElement = receiveQueue_.erase(queueElement);
+            for (auto& queueElement : receiveQueue_)
+            {
+                queueElement.second->reject(e);
+            }
+
+            receiveQueue_.clear();
         }
-    }
-}
 
-void Transport::rejectReceivePromises(const error::Error& e)
-{
-    for(auto& queueElement : receiveQueue_)
-    {
-        queueElement.second->reject(e);
-    }
-
-    receiveQueue_.clear();
-}
-
-void Transport::send(common::Data data, SendPromise::Pointer promise)
-{
-    boost::asio::dispatch(sendStrand_, [this, self = this->shared_from_this(), data = std::move(data), promise = std::move(promise)]() mutable {
-        sendQueue_.emplace_back(std::make_pair(std::move(data), std::move(promise)));
-
-        if(sendQueue_.size() == 1)
+        void Transport::send(common::Data data, SendPromise::Pointer promise)
         {
-            this->enqueueSend(sendQueue_.begin());
-        }
-    });
-}
+            boost::asio::dispatch(
+                sendStrand_,
+                [this, self = this->shared_from_this(), data = std::move(data), promise = std::move(promise)]() mutable
+                {
+                    sendQueue_.emplace_back(std::make_pair(std::move(data), std::move(promise)));
 
-}
-}
-}
+                    if (sendQueue_.size() == 1)
+                    {
+                        this->enqueueSend(sendQueue_.begin());
+                    }
+                });
+        }
+
+    } // namespace transport
+} // namespace aasdk
+} // namespace f1x

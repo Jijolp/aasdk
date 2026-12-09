@@ -17,124 +17,169 @@
 */
 
 #include <boost/test/unit_test.hpp>
-#include <f1x/aasdk/USB/UT/USBWrapper.mock.hpp>
-#include <f1x/aasdk/USB/UT/USBEndpoint.mock.hpp>
-#include <f1x/aasdk/USB/UT/AccessoryModeQueryPromiseHandler.mock.hpp>
 #include <f1x/aasdk/USB/AccessoryModeSendStringQuery.hpp>
+#include <f1x/aasdk/USB/UT/AccessoryModeQueryPromiseHandler.mock.hpp>
+#include <f1x/aasdk/USB/UT/USBEndpoint.mock.hpp>
+#include <f1x/aasdk/USB/UT/USBWrapper.mock.hpp>
 
 namespace f1x
 {
 namespace aasdk
 {
-namespace usb
-{
-namespace ut
-{
-
-using ::testing::_;
-using ::testing::SaveArg;
-using ::testing::NotNull;
-
-class AccessoryModeSendStringQueryUnitTest
-{
-protected:
-    AccessoryModeSendStringQueryUnitTest()
-      : usbEndpointMock_(std::make_shared<USBEndpointMock>())
-      , usbEndpoint_(usbEndpointMock_.get(), [](auto*) {})
-      , promise_(IAccessoryModeQuery::Promise::defer(ioService_))
+    namespace usb
     {
-        promise_->then(std::bind(&AccessoryModeQueryPromiseHandlerMock::onResolve, &promiseHandlerMock_, std::placeholders::_1),
-                      std::bind(&AccessoryModeQueryPromiseHandlerMock::onReject, &promiseHandlerMock_, std::placeholders::_1));
-    }
+        namespace ut
+        {
 
-    boost::asio::io_context ioService_;
-    USBWrapperMock usbWrapperMock_;
-    std::shared_ptr<USBEndpointMock> usbEndpointMock_;
-    IUSBEndpoint::Pointer usbEndpoint_;
-    AccessoryModeQueryPromiseHandlerMock promiseHandlerMock_;
-    IAccessoryModeQuery::Promise::Pointer promise_;
+            using ::testing::_;
+            using ::testing::NotNull;
+            using ::testing::SaveArg;
 
-    static constexpr uint32_t USB_TYPE_VENDOR = 0x40;
-    static constexpr uint32_t ACC_REQ_SEND_STRING = 52;
-};
+            class AccessoryModeSendStringQueryUnitTest
+            {
+              protected:
+                AccessoryModeSendStringQueryUnitTest()
+                    : usbEndpointMock_(std::make_shared<USBEndpointMock>())
+                    , usbEndpoint_(usbEndpointMock_.get(), [](auto*) {})
+                    , promise_(IAccessoryModeQuery::Promise::defer(ioService_))
+                {
+                    promise_->then(std::bind(&AccessoryModeQueryPromiseHandlerMock::onResolve,
+                                             &promiseHandlerMock_,
+                                             std::placeholders::_1),
+                                   std::bind(&AccessoryModeQueryPromiseHandlerMock::onReject,
+                                             &promiseHandlerMock_,
+                                             std::placeholders::_1));
+                }
 
-BOOST_FIXTURE_TEST_CASE(AccessoryModeSendStringQuery_SendString, AccessoryModeSendStringQueryUnitTest)
-{
-    common::DataBuffer buffer;
-    IUSBEndpoint::Promise::Pointer usbEndpointPromise;
-    EXPECT_CALL(*usbEndpointMock_, controlTransfer(_, _, _)).WillOnce(DoAll(SaveArg<0>(&buffer), SaveArg<2>(&usbEndpointPromise)));
+                boost::asio::io_context ioService_;
+                USBWrapperMock usbWrapperMock_;
+                std::shared_ptr<USBEndpointMock> usbEndpointMock_;
+                IUSBEndpoint::Pointer usbEndpoint_;
+                AccessoryModeQueryPromiseHandlerMock promiseHandlerMock_;
+                IAccessoryModeQuery::Promise::Pointer promise_;
 
-    const std::string expectedQueryString = "aasdkTest";
-    EXPECT_CALL(usbWrapperMock_, fillControlSetup(NotNull(), LIBUSB_ENDPOINT_OUT | USB_TYPE_VENDOR, ACC_REQ_SEND_STRING, 0, static_cast<uint16_t>(AccessoryModeSendStringType::MANUFACTURER), expectedQueryString.size() + 1));
+                static constexpr uint32_t USB_TYPE_VENDOR = 0x40;
+                static constexpr uint32_t ACC_REQ_SEND_STRING = 52;
+            };
 
-    AccessoryModeSendStringQuery::Pointer query(std::make_shared<AccessoryModeSendStringQuery>(ioService_, usbWrapperMock_, usbEndpointMock_, AccessoryModeSendStringType::MANUFACTURER, expectedQueryString));
+            BOOST_FIXTURE_TEST_CASE(AccessoryModeSendStringQuery_SendString, AccessoryModeSendStringQueryUnitTest)
+            {
+                common::DataBuffer buffer;
+                IUSBEndpoint::Promise::Pointer usbEndpointPromise;
+                EXPECT_CALL(*usbEndpointMock_, controlTransfer(_, _, _))
+                    .WillOnce(DoAll(SaveArg<0>(&buffer), SaveArg<2>(&usbEndpointPromise)));
 
-    query->start(std::move(promise_));
-    ioService_.run();
-    ioService_.reset();
+                const std::string expectedQueryString = "aasdkTest";
+                EXPECT_CALL(usbWrapperMock_,
+                            fillControlSetup(NotNull(),
+                                             LIBUSB_ENDPOINT_OUT | USB_TYPE_VENDOR,
+                                             ACC_REQ_SEND_STRING,
+                                             0,
+                                             static_cast<uint16_t>(AccessoryModeSendStringType::MANUFACTURER),
+                                             expectedQueryString.size() + 1));
 
-    BOOST_TEST(buffer.size == expectedQueryString.size() + 1 + 8);
-    const std::string actualQueryString(buffer.data + 8, buffer.data + buffer.size - 1);
-    BOOST_TEST(actualQueryString == expectedQueryString);
+                AccessoryModeSendStringQuery::Pointer query(
+                    std::make_shared<AccessoryModeSendStringQuery>(ioService_,
+                                                                   usbWrapperMock_,
+                                                                   usbEndpointMock_,
+                                                                   AccessoryModeSendStringType::MANUFACTURER,
+                                                                   expectedQueryString));
 
-    usbEndpointPromise->resolve(buffer.size);
+                query->start(std::move(promise_));
+                ioService_.run();
+                ioService_.reset();
 
-    EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
-    EXPECT_CALL(promiseHandlerMock_, onResolve(usbEndpoint_));
-    ioService_.run();
-}
+                BOOST_TEST(buffer.size == expectedQueryString.size() + 1 + 8);
+                const std::string actualQueryString(buffer.data + 8, buffer.data + buffer.size - 1);
+                BOOST_TEST(actualQueryString == expectedQueryString);
 
-BOOST_FIXTURE_TEST_CASE(AccessoryModeSendStringQuery_TransferError, AccessoryModeSendStringQueryUnitTest)
-{
-    common::DataBuffer buffer;
-    IUSBEndpoint::Promise::Pointer usbEndpointPromise;
-    EXPECT_CALL(*usbEndpointMock_, controlTransfer(_, _, _)).WillOnce(DoAll(SaveArg<0>(&buffer), SaveArg<2>(&usbEndpointPromise)));
+                usbEndpointPromise->resolve(buffer.size);
 
-    const std::string expectedQueryString = "aasdkTest";
-    EXPECT_CALL(usbWrapperMock_, fillControlSetup(NotNull(), LIBUSB_ENDPOINT_OUT | USB_TYPE_VENDOR, ACC_REQ_SEND_STRING, 0, static_cast<uint16_t>(AccessoryModeSendStringType::MANUFACTURER), expectedQueryString.size() + 1));
+                EXPECT_CALL(promiseHandlerMock_, onReject(_)).Times(0);
+                EXPECT_CALL(promiseHandlerMock_, onResolve(usbEndpoint_));
+                ioService_.run();
+            }
 
-    AccessoryModeSendStringQuery::Pointer query(std::make_shared<AccessoryModeSendStringQuery>(ioService_, usbWrapperMock_, usbEndpointMock_, AccessoryModeSendStringType::MANUFACTURER, expectedQueryString));
+            BOOST_FIXTURE_TEST_CASE(AccessoryModeSendStringQuery_TransferError, AccessoryModeSendStringQueryUnitTest)
+            {
+                common::DataBuffer buffer;
+                IUSBEndpoint::Promise::Pointer usbEndpointPromise;
+                EXPECT_CALL(*usbEndpointMock_, controlTransfer(_, _, _))
+                    .WillOnce(DoAll(SaveArg<0>(&buffer), SaveArg<2>(&usbEndpointPromise)));
 
-    query->start(std::move(promise_));
-    ioService_.run();
-    ioService_.reset();
+                const std::string expectedQueryString = "aasdkTest";
+                EXPECT_CALL(usbWrapperMock_,
+                            fillControlSetup(NotNull(),
+                                             LIBUSB_ENDPOINT_OUT | USB_TYPE_VENDOR,
+                                             ACC_REQ_SEND_STRING,
+                                             0,
+                                             static_cast<uint16_t>(AccessoryModeSendStringType::MANUFACTURER),
+                                             expectedQueryString.size() + 1));
 
-    const error::Error transferError(error::ErrorCode::USB_TRANSFER, LIBUSB_TRANSFER_ERROR);
-    usbEndpointPromise->reject(transferError);
+                AccessoryModeSendStringQuery::Pointer query(
+                    std::make_shared<AccessoryModeSendStringQuery>(ioService_,
+                                                                   usbWrapperMock_,
+                                                                   usbEndpointMock_,
+                                                                   AccessoryModeSendStringType::MANUFACTURER,
+                                                                   expectedQueryString));
 
-    EXPECT_CALL(promiseHandlerMock_, onReject(transferError));
-    EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
-    ioService_.run();
-}
+                query->start(std::move(promise_));
+                ioService_.run();
+                ioService_.reset();
 
-BOOST_FIXTURE_TEST_CASE(AccessoryModeSendStringQuery_RejectWhenInProgress, AccessoryModeSendStringQueryUnitTest)
-{
-    common::DataBuffer buffer;
-    IUSBEndpoint::Promise::Pointer usbEndpointPromise;
-    EXPECT_CALL(*usbEndpointMock_, controlTransfer(_, _, _)).WillOnce(DoAll(SaveArg<0>(&buffer), SaveArg<2>(&usbEndpointPromise)));
+                const error::Error transferError(error::ErrorCode::USB_TRANSFER, LIBUSB_TRANSFER_ERROR);
+                usbEndpointPromise->reject(transferError);
 
-    const std::string expectedQueryString = "aasdkTest";
-    EXPECT_CALL(usbWrapperMock_, fillControlSetup(NotNull(), LIBUSB_ENDPOINT_OUT | USB_TYPE_VENDOR, ACC_REQ_SEND_STRING, 0, static_cast<uint16_t>(AccessoryModeSendStringType::MANUFACTURER), expectedQueryString.size() + 1));
+                EXPECT_CALL(promiseHandlerMock_, onReject(transferError));
+                EXPECT_CALL(promiseHandlerMock_, onResolve(_)).Times(0);
+                ioService_.run();
+            }
 
-    AccessoryModeSendStringQuery::Pointer query(std::make_shared<AccessoryModeSendStringQuery>(ioService_, usbWrapperMock_, usbEndpointMock_, AccessoryModeSendStringType::MANUFACTURER, expectedQueryString));
+            BOOST_FIXTURE_TEST_CASE(AccessoryModeSendStringQuery_RejectWhenInProgress,
+                                    AccessoryModeSendStringQueryUnitTest)
+            {
+                common::DataBuffer buffer;
+                IUSBEndpoint::Promise::Pointer usbEndpointPromise;
+                EXPECT_CALL(*usbEndpointMock_, controlTransfer(_, _, _))
+                    .WillOnce(DoAll(SaveArg<0>(&buffer), SaveArg<2>(&usbEndpointPromise)));
 
-    query->start(std::move(promise_));
-    ioService_.run();
-    ioService_.reset();
+                const std::string expectedQueryString = "aasdkTest";
+                EXPECT_CALL(usbWrapperMock_,
+                            fillControlSetup(NotNull(),
+                                             LIBUSB_ENDPOINT_OUT | USB_TYPE_VENDOR,
+                                             ACC_REQ_SEND_STRING,
+                                             0,
+                                             static_cast<uint16_t>(AccessoryModeSendStringType::MANUFACTURER),
+                                             expectedQueryString.size() + 1));
 
-    AccessoryModeQueryPromiseHandlerMock secondPromiseHandlerMock;
-    auto secondPromise = IAccessoryModeQuery::Promise::defer(ioService_);
-    secondPromise->then(std::bind(&AccessoryModeQueryPromiseHandlerMock::onResolve, &secondPromiseHandlerMock, std::placeholders::_1),
-                       std::bind(&AccessoryModeQueryPromiseHandlerMock::onReject, &secondPromiseHandlerMock, std::placeholders::_1));
+                AccessoryModeSendStringQuery::Pointer query(
+                    std::make_shared<AccessoryModeSendStringQuery>(ioService_,
+                                                                   usbWrapperMock_,
+                                                                   usbEndpointMock_,
+                                                                   AccessoryModeSendStringType::MANUFACTURER,
+                                                                   expectedQueryString));
 
-    EXPECT_CALL(secondPromiseHandlerMock, onReject(error::Error(error::ErrorCode::OPERATION_IN_PROGRESS)));
-    EXPECT_CALL(secondPromiseHandlerMock, onResolve(_)).Times(0);
-    query->start(std::move(secondPromise));
+                query->start(std::move(promise_));
+                ioService_.run();
+                ioService_.reset();
 
-    ioService_.run();
-}
+                AccessoryModeQueryPromiseHandlerMock secondPromiseHandlerMock;
+                auto secondPromise = IAccessoryModeQuery::Promise::defer(ioService_);
+                secondPromise->then(std::bind(&AccessoryModeQueryPromiseHandlerMock::onResolve,
+                                              &secondPromiseHandlerMock,
+                                              std::placeholders::_1),
+                                    std::bind(&AccessoryModeQueryPromiseHandlerMock::onReject,
+                                              &secondPromiseHandlerMock,
+                                              std::placeholders::_1));
 
-}
-}
-}
-}
+                EXPECT_CALL(secondPromiseHandlerMock, onReject(error::Error(error::ErrorCode::OPERATION_IN_PROGRESS)));
+                EXPECT_CALL(secondPromiseHandlerMock, onResolve(_)).Times(0);
+                query->start(std::move(secondPromise));
+
+                ioService_.run();
+            }
+
+        } // namespace ut
+    } // namespace usb
+} // namespace aasdk
+} // namespace f1x

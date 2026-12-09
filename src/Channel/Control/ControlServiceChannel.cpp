@@ -16,275 +16,311 @@
 *  along with aasdk. If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <cstdio>
-#include <cstdlib>
 #include <boost/endian/conversion.hpp>
-#include <aasdk_proto/ControlMessageIdsEnum.pb.h>
-#include <f1x/aasdk/Version.hpp>
-#include <f1x/aasdk/IO/PromiseLink.hpp>
 #include <f1x/aasdk/Channel/Control/ControlServiceChannel.hpp>
 #include <f1x/aasdk/Channel/Control/IControlServiceChannelEventHandler.hpp>
 #include <f1x/aasdk/Common/Log.hpp>
+#include <f1x/aasdk/IO/PromiseLink.hpp>
+#include <f1x/aasdk/Version.hpp>
+#include <aasdk_proto/ControlMessageIdsEnum.pb.h>
+#include <cstdio>
+#include <cstdlib>
 
 namespace f1x
 {
 namespace aasdk
 {
-namespace channel
-{
-namespace control
-{
-
-ControlServiceChannel::ControlServiceChannel(boost::asio::io_context::strand& strand, messenger::IMessenger::Pointer messenger)
-    : ServiceChannel(strand, messenger, messenger::ChannelId::CONTROL)
-{
-
-}
-
-void ControlServiceChannel::sendVersionRequest(SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::PLAIN, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::VERSION_REQUEST).getData());
-
-    common::Data versionBuffer(4, 0);
-    // Discrimination hook for the AAP-version test (BUILD_NOTES §16):
-    // OPENAUTO_AAP_VERSION="major.minor" overrides the announced head-unit
-    // version. Unset or unparsable -> historical default (AASDK_MAJOR.MINOR).
-    uint16_t major = AASDK_MAJOR;
-    uint16_t minor = AASDK_MINOR;
-    if(const char* versionOverride = std::getenv("OPENAUTO_AAP_VERSION"))
+    namespace channel
     {
-        unsigned parsedMajor = 0, parsedMinor = 0;
-        if(std::sscanf(versionOverride, "%u.%u", &parsedMajor, &parsedMinor) == 2 &&
-           parsedMajor <= 0xFFFF && parsedMinor <= 0xFFFF)
+        namespace control
         {
-            major = static_cast<uint16_t>(parsedMajor);
-            minor = static_cast<uint16_t>(parsedMinor);
-            AASDK_LOG(info) << "[ControlServiceChannel] AAP version override: " << major << "." << minor;
-        }
-        else
-        {
-            AASDK_LOG(warning) << "[ControlServiceChannel] ignoring malformed OPENAUTO_AAP_VERSION=\""
-                               << versionOverride << "\", using default.";
-        }
-    }
-    reinterpret_cast<uint16_t&>(versionBuffer[0]) = boost::endian::native_to_big(major);
-    reinterpret_cast<uint16_t&>(versionBuffer[2]) = boost::endian::native_to_big(minor);
-    message->insertPayload(versionBuffer);
 
-    this->send(std::move(message), std::move(promise));
-}
+            ControlServiceChannel::ControlServiceChannel(boost::asio::io_context::strand& strand,
+                                                         messenger::IMessenger::Pointer messenger)
+                : ServiceChannel(strand, messenger, messenger::ChannelId::CONTROL)
+            {
+            }
 
-void ControlServiceChannel::sendHandshake(common::Data handshakeBuffer, SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::PLAIN, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::SSL_HANDSHAKE).getData());
-    message->insertPayload(handshakeBuffer);
+            void ControlServiceChannel::sendVersionRequest(SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::PLAIN, messenger::MessageType::SPECIFIC));
+                message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::VERSION_REQUEST).getData());
 
-    this->send(std::move(message), std::move(promise));
-}
+                common::Data versionBuffer(4, 0);
+                // Discrimination hook for the AAP-version test (BUILD_NOTES §16):
+                // OPENAUTO_AAP_VERSION="major.minor" overrides the announced head-unit
+                // version. Unset or unparsable -> historical default (AASDK_MAJOR.MINOR).
+                uint16_t major = AASDK_MAJOR;
+                uint16_t minor = AASDK_MINOR;
+                if (const char* versionOverride = std::getenv("OPENAUTO_AAP_VERSION"))
+                {
+                    unsigned parsedMajor = 0, parsedMinor = 0;
+                    if (std::sscanf(versionOverride, "%u.%u", &parsedMajor, &parsedMinor) == 2 && parsedMajor <= 0xFFFF
+                        && parsedMinor <= 0xFFFF)
+                    {
+                        major = static_cast<uint16_t>(parsedMajor);
+                        minor = static_cast<uint16_t>(parsedMinor);
+                        AASDK_LOG(info) << "[ControlServiceChannel] AAP version override: " << major << "." << minor;
+                    }
+                    else
+                    {
+                        AASDK_LOG(warning) << "[ControlServiceChannel] ignoring malformed OPENAUTO_AAP_VERSION=\""
+                                           << versionOverride << "\", using default.";
+                    }
+                }
+                reinterpret_cast<uint16_t&>(versionBuffer[0]) = boost::endian::native_to_big(major);
+                reinterpret_cast<uint16_t&>(versionBuffer[2]) = boost::endian::native_to_big(minor);
+                message->insertPayload(versionBuffer);
 
-void ControlServiceChannel::sendAuthComplete(const proto::messages::AuthCompleteIndication& response, SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::PLAIN, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::AUTH_COMPLETE).getData());
-    message->insertPayload(response);
+                this->send(std::move(message), std::move(promise));
+            }
 
-    this->send(std::move(message), std::move(promise));
-}
+            void ControlServiceChannel::sendHandshake(common::Data handshakeBuffer, SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::PLAIN, messenger::MessageType::SPECIFIC));
+                message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::SSL_HANDSHAKE).getData());
+                message->insertPayload(handshakeBuffer);
 
-void ControlServiceChannel::sendServiceDiscoveryResponse(const proto::messages::ServiceDiscoveryResponse& response, SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::SERVICE_DISCOVERY_RESPONSE).getData());
-    message->insertPayload(response);
+                this->send(std::move(message), std::move(promise));
+            }
 
-    this->send(std::move(message), std::move(promise));
-}
+            void ControlServiceChannel::sendAuthComplete(const proto::messages::AuthCompleteIndication& response,
+                                                         SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::PLAIN, messenger::MessageType::SPECIFIC));
+                message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::AUTH_COMPLETE).getData());
+                message->insertPayload(response);
 
-void ControlServiceChannel::sendAudioFocusResponse(const proto::messages::AudioFocusResponse& response, SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::AUDIO_FOCUS_RESPONSE).getData());
-    message->insertPayload(response);
+                this->send(std::move(message), std::move(promise));
+            }
 
-    this->send(std::move(message), std::move(promise));
-}
+            void ControlServiceChannel::sendServiceDiscoveryResponse(
+                const proto::messages::ServiceDiscoveryResponse& response, SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
+                message->insertPayload(
+                    messenger::MessageId(proto::ids::ControlMessage::SERVICE_DISCOVERY_RESPONSE).getData());
+                message->insertPayload(response);
 
-void ControlServiceChannel::sendShutdownRequest(const proto::messages::ShutdownRequest& request, SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::SHUTDOWN_REQUEST).getData());
-    message->insertPayload(request);
+                this->send(std::move(message), std::move(promise));
+            }
 
-    this->send(std::move(message), std::move(promise));
-}
+            void ControlServiceChannel::sendAudioFocusResponse(const proto::messages::AudioFocusResponse& response,
+                                                               SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
+                message->insertPayload(
+                    messenger::MessageId(proto::ids::ControlMessage::AUDIO_FOCUS_RESPONSE).getData());
+                message->insertPayload(response);
 
-void ControlServiceChannel::sendShutdownResponse(const proto::messages::ShutdownResponse& response, SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::SHUTDOWN_RESPONSE).getData());
-    message->insertPayload(response);
+                this->send(std::move(message), std::move(promise));
+            }
 
-    this->send(std::move(message), std::move(promise));
-}
+            void ControlServiceChannel::sendShutdownRequest(const proto::messages::ShutdownRequest& request,
+                                                            SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
+                message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::SHUTDOWN_REQUEST).getData());
+                message->insertPayload(request);
 
-void ControlServiceChannel::sendNavigationFocusResponse(const proto::messages::NavigationFocusResponse& response, SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::NAVIGATION_FOCUS_RESPONSE).getData());
-    message->insertPayload(response);
+                this->send(std::move(message), std::move(promise));
+            }
 
-    this->send(std::move(message), std::move(promise));
-}
+            void ControlServiceChannel::sendShutdownResponse(const proto::messages::ShutdownResponse& response,
+                                                             SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
+                message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::SHUTDOWN_RESPONSE).getData());
+                message->insertPayload(response);
 
-void ControlServiceChannel::sendPingRequest(const proto::messages::PingRequest& request, SendPromise::Pointer promise)
-{
-    auto message(std::make_shared<messenger::Message>(channelId_, messenger::EncryptionType::PLAIN, messenger::MessageType::SPECIFIC));
-    message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::PING_REQUEST).getData());
-    message->insertPayload(request);
+                this->send(std::move(message), std::move(promise));
+            }
 
-    this->send(std::move(message), std::move(promise));
-}
+            void
+            ControlServiceChannel::sendNavigationFocusResponse(const proto::messages::NavigationFocusResponse& response,
+                                                               SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::ENCRYPTED, messenger::MessageType::SPECIFIC));
+                message->insertPayload(
+                    messenger::MessageId(proto::ids::ControlMessage::NAVIGATION_FOCUS_RESPONSE).getData());
+                message->insertPayload(response);
 
-void ControlServiceChannel::receive(IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    auto receivePromise  = messenger::ReceivePromise::defer(strand_);
-    receivePromise->then(std::bind(&ControlServiceChannel::messageHandler, this->shared_from_this(), std::placeholders::_1, eventHandler),
-                        std::bind(&IControlServiceChannelEventHandler::onChannelError, eventHandler, std::placeholders::_1));
+                this->send(std::move(message), std::move(promise));
+            }
 
-    messenger_->enqueueReceive(channelId_, std::move(receivePromise));
-}
+            void ControlServiceChannel::sendPingRequest(const proto::messages::PingRequest& request,
+                                                        SendPromise::Pointer promise)
+            {
+                auto message(std::make_shared<messenger::Message>(
+                    channelId_, messenger::EncryptionType::PLAIN, messenger::MessageType::SPECIFIC));
+                message->insertPayload(messenger::MessageId(proto::ids::ControlMessage::PING_REQUEST).getData());
+                message->insertPayload(request);
 
-void ControlServiceChannel::messageHandler(messenger::Message::Pointer message, IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    messenger::MessageId messageId(message->getPayload());
-    common::DataConstBuffer payload(message->getPayload(), messageId.getSizeOf());
+                this->send(std::move(message), std::move(promise));
+            }
 
-    switch(messageId.getId())
-    {
-    case proto::ids::ControlMessage::VERSION_RESPONSE:
-        this->handleVersionResponse(payload, std::move(eventHandler));
-        break;
-    case proto::ids::ControlMessage::SSL_HANDSHAKE:
-        eventHandler->onHandshake(payload);
-        break;
-    case proto::ids::ControlMessage::SERVICE_DISCOVERY_REQUEST:
-        this->handleServiceDiscoveryRequest(payload, std::move(eventHandler));
-        break;
-    case proto::ids::ControlMessage::AUDIO_FOCUS_REQUEST:
-        this->handleAudioFocusRequest(payload, std::move(eventHandler));
-        break;
-    case proto::ids::ControlMessage::SHUTDOWN_REQUEST:
-        this->handleShutdownRequest(payload, std::move(eventHandler));
-        break;
-    case proto::ids::ControlMessage::SHUTDOWN_RESPONSE:
-        this->handleShutdownResponse(payload, std::move(eventHandler));
-        break;
-    case proto::ids::ControlMessage::NAVIGATION_FOCUS_REQUEST:
-        this->handleNavigationFocusRequest(payload, std::move(eventHandler));
-        break;
-    case proto::ids::ControlMessage::PING_RESPONSE:
-        this->handlePingResponse(payload, std::move(eventHandler));
-        break;
-    default:
-        AASDK_LOG(error) << "[ControlServiceChannel] message not handled: " << messageId.getId();
-        this->receive(std::move(eventHandler));
-        break;
-    }
-}
+            void ControlServiceChannel::receive(IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                auto receivePromise = messenger::ReceivePromise::defer(strand_);
+                receivePromise->then(std::bind(&ControlServiceChannel::messageHandler,
+                                               this->shared_from_this(),
+                                               std::placeholders::_1,
+                                               eventHandler),
+                                     std::bind(&IControlServiceChannelEventHandler::onChannelError,
+                                               eventHandler,
+                                               std::placeholders::_1));
 
-void ControlServiceChannel::handleVersionResponse(const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    const size_t elements = payload.size / sizeof(uint16_t);
-    const uint16_t* versionResponse = reinterpret_cast<const uint16_t*>(payload.cdata);
+                messenger_->enqueueReceive(channelId_, std::move(receivePromise));
+            }
 
-    uint16_t majorCode = elements > 0 ? boost::endian::big_to_native(versionResponse[0]) : 0;
-    uint16_t minorCode = elements > 1 ? boost::endian::big_to_native(versionResponse[1]) : 0;
-    proto::enums::VersionResponseStatus::Enum status = elements > 2 ? static_cast<proto::enums::VersionResponseStatus::Enum>(versionResponse[2]) : proto::enums::VersionResponseStatus::MISMATCH;
+            void ControlServiceChannel::messageHandler(messenger::Message::Pointer message,
+                                                       IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                messenger::MessageId messageId(message->getPayload());
+                common::DataConstBuffer payload(message->getPayload(), messageId.getSizeOf());
 
-    eventHandler->onVersionResponse(majorCode, minorCode, status);
-}
+                switch (messageId.getId())
+                {
+                    case proto::ids::ControlMessage::VERSION_RESPONSE:
+                        this->handleVersionResponse(payload, std::move(eventHandler));
+                        break;
+                    case proto::ids::ControlMessage::SSL_HANDSHAKE:
+                        eventHandler->onHandshake(payload);
+                        break;
+                    case proto::ids::ControlMessage::SERVICE_DISCOVERY_REQUEST:
+                        this->handleServiceDiscoveryRequest(payload, std::move(eventHandler));
+                        break;
+                    case proto::ids::ControlMessage::AUDIO_FOCUS_REQUEST:
+                        this->handleAudioFocusRequest(payload, std::move(eventHandler));
+                        break;
+                    case proto::ids::ControlMessage::SHUTDOWN_REQUEST:
+                        this->handleShutdownRequest(payload, std::move(eventHandler));
+                        break;
+                    case proto::ids::ControlMessage::SHUTDOWN_RESPONSE:
+                        this->handleShutdownResponse(payload, std::move(eventHandler));
+                        break;
+                    case proto::ids::ControlMessage::NAVIGATION_FOCUS_REQUEST:
+                        this->handleNavigationFocusRequest(payload, std::move(eventHandler));
+                        break;
+                    case proto::ids::ControlMessage::PING_RESPONSE:
+                        this->handlePingResponse(payload, std::move(eventHandler));
+                        break;
+                    default:
+                        AASDK_LOG(error) << "[ControlServiceChannel] message not handled: " << messageId.getId();
+                        this->receive(std::move(eventHandler));
+                        break;
+                }
+            }
 
-void ControlServiceChannel::handleServiceDiscoveryRequest(const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    proto::messages::ServiceDiscoveryRequest request;
-    if(request.ParseFromArray(payload.cdata, payload.size))
-    {
-        eventHandler->onServiceDiscoveryRequest(request);
-    }
-    else
-    {
-        eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
-    }
-}
+            void ControlServiceChannel::handleVersionResponse(const common::DataConstBuffer& payload,
+                                                              IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                const size_t elements = payload.size / sizeof(uint16_t);
+                const uint16_t* versionResponse = reinterpret_cast<const uint16_t*>(payload.cdata);
 
-void ControlServiceChannel::handleAudioFocusRequest(const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    proto::messages::AudioFocusRequest request;
-    if(request.ParseFromArray(payload.cdata, payload.size))
-    {
-        eventHandler->onAudioFocusRequest(request);
-    }
-    else
-    {
-        eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
-    }
-}
+                uint16_t majorCode = elements > 0 ? boost::endian::big_to_native(versionResponse[0]) : 0;
+                uint16_t minorCode = elements > 1 ? boost::endian::big_to_native(versionResponse[1]) : 0;
+                proto::enums::VersionResponseStatus::Enum status =
+                    elements > 2 ? static_cast<proto::enums::VersionResponseStatus::Enum>(versionResponse[2])
+                                 : proto::enums::VersionResponseStatus::MISMATCH;
 
-void ControlServiceChannel::handleShutdownRequest(const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    proto::messages::ShutdownRequest request;
-    if(request.ParseFromArray(payload.cdata, payload.size))
-    {
-        eventHandler->onShutdownRequest(request);
-    }
-    else
-    {
-        eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
-    }
-}
+                eventHandler->onVersionResponse(majorCode, minorCode, status);
+            }
 
-void ControlServiceChannel::handleShutdownResponse(const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    proto::messages::ShutdownResponse response;
-    if(response.ParseFromArray(payload.cdata, payload.size))
-    {
-        eventHandler->onShutdownResponse(response);
-    }
-    else
-    {
-        eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
-    }
-}
+            void ControlServiceChannel::handleServiceDiscoveryRequest(
+                const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                proto::messages::ServiceDiscoveryRequest request;
+                if (request.ParseFromArray(payload.cdata, payload.size))
+                {
+                    eventHandler->onServiceDiscoveryRequest(request);
+                }
+                else
+                {
+                    eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
+                }
+            }
 
-void ControlServiceChannel::handleNavigationFocusRequest(const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    proto::messages::NavigationFocusRequest request;
-    if(request.ParseFromArray(payload.cdata, payload.size))
-    {
-        eventHandler->onNavigationFocusRequest(request);
-    }
-    else
-    {
-        eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
-    }
-}
+            void
+            ControlServiceChannel::handleAudioFocusRequest(const common::DataConstBuffer& payload,
+                                                           IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                proto::messages::AudioFocusRequest request;
+                if (request.ParseFromArray(payload.cdata, payload.size))
+                {
+                    eventHandler->onAudioFocusRequest(request);
+                }
+                else
+                {
+                    eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
+                }
+            }
 
-void ControlServiceChannel::handlePingResponse(const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
-{
-    proto::messages::PingResponse response;
-    if(response.ParseFromArray(payload.cdata, payload.size))
-    {
-        eventHandler->onPingResponse(response);
-    }
-    else
-    {
-        eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
-    }
-}
+            void ControlServiceChannel::handleShutdownRequest(const common::DataConstBuffer& payload,
+                                                              IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                proto::messages::ShutdownRequest request;
+                if (request.ParseFromArray(payload.cdata, payload.size))
+                {
+                    eventHandler->onShutdownRequest(request);
+                }
+                else
+                {
+                    eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
+                }
+            }
 
-}
-}
-}
-}
+            void ControlServiceChannel::handleShutdownResponse(const common::DataConstBuffer& payload,
+                                                               IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                proto::messages::ShutdownResponse response;
+                if (response.ParseFromArray(payload.cdata, payload.size))
+                {
+                    eventHandler->onShutdownResponse(response);
+                }
+                else
+                {
+                    eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
+                }
+            }
+
+            void ControlServiceChannel::handleNavigationFocusRequest(
+                const common::DataConstBuffer& payload, IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                proto::messages::NavigationFocusRequest request;
+                if (request.ParseFromArray(payload.cdata, payload.size))
+                {
+                    eventHandler->onNavigationFocusRequest(request);
+                }
+                else
+                {
+                    eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
+                }
+            }
+
+            void ControlServiceChannel::handlePingResponse(const common::DataConstBuffer& payload,
+                                                           IControlServiceChannelEventHandler::Pointer eventHandler)
+            {
+                proto::messages::PingResponse response;
+                if (response.ParseFromArray(payload.cdata, payload.size))
+                {
+                    eventHandler->onPingResponse(response);
+                }
+                else
+                {
+                    eventHandler->onChannelError(error::Error(error::ErrorCode::PARSE_PAYLOAD));
+                }
+            }
+
+        } // namespace control
+    } // namespace channel
+} // namespace aasdk
+} // namespace f1x
